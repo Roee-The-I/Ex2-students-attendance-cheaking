@@ -16,7 +16,7 @@ import qrcode
 import requests
 from geopy.distance import geodesic
 import google.generativeai as genai
-
+from google import genai
 app = Flask(__name__)
 # Class recordings are sent to the xAI API. Keep uploads under the host limit.
 # The speech API itself accepts up to 500 MB when given a direct file URL.
@@ -31,8 +31,7 @@ RENDER_URL = "https://ex2-students-attendance-cheaking.onrender.com"
 DB_PATH = "attendance.db"
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 if GEMINI_API_KEY:
-    genai.configure(api_key=GEMINI_API_KEY)
-
+    client = genai.Client(api_key=GEMINI_API_KEY)
 # In-memory store for video summary jobs: job_id -> {status, summary, error}
 summary_jobs = {}
 stam=0;
