@@ -362,7 +362,7 @@ def summarize_video():
     # Save to a temp file so we can process in background
     suffix = os.path.splitext(file.filename)[1] or ".mp4"
     tmp = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
-    file.save(tmp)
+    file.save(tmp.name)
     tmp.close()
 
     job_id = hashlib.sha256(f"{time.time()}_{file.filename}".encode()).hexdigest()[:12]
@@ -800,7 +800,14 @@ VIDEO_SUMMARY_HTML = """
 
         uploadArea.addEventListener('dragover', (e) => { e.preventDefault(); uploadArea.classList.add('dragover'); });
         uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('dragover'));
-        uploadArea.addEventListener('drop', () => uploadArea.classList.remove('dragover'));
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            if (e.dataTransfer.files.length > 0) {
+                fileInput.files = e.dataTransfer.files;
+                fileInput.dispatchEvent(new Event('change'));
+            }
+        });
 
         fileInput.addEventListener('change', () => {
             const f = fileInput.files[0];
