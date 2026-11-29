@@ -350,6 +350,15 @@ def _process_video_job(job_id, filepath, filename):
         except OSError:
             pass
 
+@app.errorhandler(413)
+def video_too_large(_error):
+    if request.path.startswith("/api/"):
+        return jsonify({
+            "success": False,
+            "message": "הקובץ גדול מהמותר (200MB). בחרו קובץ קטן יותר.",
+        }), 413
+    return "הקובץ גדול מדי (מעל 200MB).", 413
+
 @app.route('/api/summarize-video', methods=['POST'])
 def summarize_video():
     if not GEMINI_API_KEY:
@@ -724,10 +733,6 @@ VIDEO_SUMMARY_HTML = """
             margin: 20px 0; position: relative;
         }
         .upload-area:hover, .upload-area.dragover { background: #e8f0fe; }
-        .upload-area input[type="file"] {
-            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-            opacity: 0; cursor: pointer;
-        }
         .upload-area .icon { font-size: 48px; margin-bottom: 10px; }
         .upload-area .label { font-size: 16px; color: #555; }
         .file-info { background: #f0f0f0; padding: 10px 15px; border-radius: 8px; margin: 10px 0; display: none; }
@@ -761,12 +766,12 @@ VIDEO_SUMMARY_HTML = """
             <h2>🎬 סיכום הרצאה מוקלטת</h2>
             <p style="text-align:center; color:#555;">העלו קובץ וידאו של הרצאה מוקלטת (Zoom, Meet, וכו') וקבלו סיכום אוטומטי באמצעות AI</p>
 
-            <div class="upload-area" id="upload-area">
-                <input type="file" id="video-file" accept="video/*,.mp4,.mkv,.avi,.mov,.webm,.m4v">
+            <div class="upload-area" id="upload-area" role="button" tabindex="0">
                 <div class="icon">📁</div>
                 <div class="label">גררו קובץ וידאו לכאן או לחצו לבחירה</div>
                 <div class="formats">MP4, MKV, AVI, MOV, WebM – עד 200MB</div>
             </div>
+            <input type="file" id="video-file" hidden>
 
             <div class="file-info" id="file-info">
                 <span class="name" id="file-name"></span><br>
@@ -797,20 +802,60 @@ VIDEO_SUMMARY_HTML = """
         const fileName = document.getElementById('file-name');
         const fileSize = document.getElementById('file-size');
         const submitBtn = document.getElementById('submit-btn');
+        const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 
-        uploadArea.addEventListener('dragover', (e) => { e.preventDefault(); uploadArea.classList.add('dragover'); });
-        uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('dragover'));
-        uploadArea.addEventListener('drop', () => uploadArea.classList.remove('dragover'));
+        function assignVideo(file) {
+            document.getElementById('error-box').innerHTML = '';
+            if (!file) return;
+            if (file.size > MAX_VIDEO_BYTES) {
+                fileInput.value = '';
+                fileInfo.style.display = 'none';
+                submitBtn.disabled = true;
+                showError('הקובץ גדול מ-200MB (' + formatBytes(file.size) + '). בחרו קובץ קטן יותר.');
+                return;
+            }
+            if (fileInput.files[0] !== file) {
+                const transfer = new DataTransfer();
+                transfer.items.add(file);
+                fileInput.files = transfer.files;
+            }
+            fileName.textContent = file.name;
+            fileSize.textContent = formatBytes(file.size);
+            fileInfo.style.display = 'block';
+            submitBtn.disabled = false;
+        }
 
-        fileInput.addEventListener('change', () => {
-            const f = fileInput.files[0];
-            if (f) {
-                fileName.textContent = f.name;
-                fileSize.textContent = formatBytes(f.size);
-                fileInfo.style.display = 'block';
-                submitBtn.disabled = false;
+        uploadArea.addEventListener('click', () => fileInput.click());
+        uploadArea.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                fileInput.click();
             }
         });
+        window.addEventListener('dragover', (e) => e.preventDefault());
+        window.addEventListener('drop', (e) => e.preventDefault());
+        uploadArea.addEventListener('dragenter', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+            uploadArea.classList.add('dragover');
+        });
+        uploadArea.addEventListener('dragleave', (e) => {
+            if (!uploadArea.contains(e.relatedTarget)) uploadArea.classList.remove('dragover');
+        });
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            uploadArea.classList.remove('dragover');
+            const dropped = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+            if (dropped) assignVideo(dropped);
+        });
+
+        fileInput.addEventListener('change', () => assignVideo(fileInput.files[0]));
 
         function formatBytes(b) {
             if (b < 1024) return b + ' B';
@@ -843,7 +888,16 @@ VIDEO_SUMMARY_HTML = """
 
             try {
                 const res = await fetch('/api/summarize-video', { method: 'POST', body: formData });
-                const data = await res.json();
+                const raw = await res.text();
+                let data;
+                try { data = JSON.parse(raw); }
+                catch (err) {
+                    showError(res.status === 413
+                        ? 'השרת דחה את הקובץ כי הוא מעל 200MB.'
+                        : 'השרת החזיר תשובה לא תקינה (' + res.status + ').');
+                    resetBtn();
+                    return;
+                }
                 if (!data.success) { showError(data.message); resetBtn(); return; }
                 pollStatus(data.job_id);
             } catch (e) { showError('שגיאת רשת. נסו שנית.'); resetBtn(); }
