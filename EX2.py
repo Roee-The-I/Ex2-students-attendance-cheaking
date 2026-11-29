@@ -18,6 +18,8 @@ from geopy.distance import geodesic
 import google.generativeai as genai
 
 app = Flask(__name__)
+# Class recordings are sent to the xAI API. Keep uploads under the host limit.
+# The speech API itself accepts up to 500 MB when given a direct file URL.
 app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024
 
 # --- SETTINGS ---
@@ -31,8 +33,9 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 if GEMINI_API_KEY:
     genai.configure(api_key=GEMINI_API_KEY)
 
+# In-memory store for video summary jobs: job_id -> {status, summary, error}
 summary_jobs = {}
-
+stam=0;
 # Load allowed emails
 ALLOWED_EMAILS = set()
 csv_files = ["students.csv", "courseid_130158_participants.csv"]
@@ -108,6 +111,7 @@ def generate_token(time_window=None):
 def is_token_valid(token):
     """Accept token from current window or 1 previous window (~5-10 seconds)."""
     current_window = int(time.time() // 5)
+    # Allow current + 1 previous window (2 * 5s = 10 seconds max grace)
     for i in range(2):
         if token == generate_token(current_window - i):
             return True
@@ -155,6 +159,7 @@ def create_poll():
         options = request.form.get('options', '').strip()
         if question and options:
             db = get_db()
+            # כבה סקרים קודמים
             db.execute("UPDATE polls SET is_active = 0")
             now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             db.execute(
@@ -190,16 +195,15 @@ def poll():
     
     options = [opt.strip() for opt in poll['options'].split(',') if opt.strip()]
     return render_template_string(POLL_HTML, question=poll['question'], options=options)
-
 @app.route('/lecturer')
 def lecturer():
     return render_template_string(LECTURER_HOME_HTML)
-
 @app.route('/checkin')
 def checkin():
     qr_token = request.args.get('token', '')
     if not is_token_valid(qr_token):
         return "<h2 style='text-align:center;margin-top:60px;'>⏰ Session expired. Please scan the QR code again.</h2>", 403
+    # QR was valid at scan time → issue a longer-lived session token for form submission
     session_token = generate_session_token()
     return render_template_string(STUDENT_HTML, token=session_token)
 
@@ -288,19 +292,26 @@ def video_summary_page():
     return render_template_string(VIDEO_SUMMARY_HTML)
 
 def _process_video_job(job_id, filepath, filename):
+    """Background thread: upload to Gemini File API, wait, summarize, clean up."""
     try:
         summary_jobs[job_id]["status"] = "uploading"
+
+        # Upload file to Gemini
         video_file = genai.upload_file(path=filepath, display_name=filename)
         summary_jobs[job_id]["status"] = "processing"
-        start_wait = time.time()
+
+        # Poll until Gemini finishes processing the video
         while video_file.state.name == "PROCESSING":
-            if time.time() - start_wait > 600:
-                raise Exception("Timeout waiting for video processing")
             time.sleep(5)
             video_file = genai.get_file(video_file.name)
+
         if video_file.state.name == "FAILED":
-            raise Exception("Gemini failed to process the video file.")
+            summary_jobs[job_id]["status"] = "error"
+            summary_jobs[job_id]["error"] = "Gemini failed to process the video file."
+            return
+
         summary_jobs[job_id]["status"] = "summarizing"
+
         model = genai.GenerativeModel(model_name="gemini-2.0-flash")
         response = model.generate_content(
             [
@@ -319,16 +330,21 @@ def _process_video_job(job_id, filepath, filename):
             ],
             request_options={"timeout": 600},
         )
+
         summary_jobs[job_id]["status"] = "done"
         summary_jobs[job_id]["summary"] = response.text
+
+        # Clean up remote file
         try:
             genai.delete_file(video_file.name)
         except Exception:
             pass
+
     except Exception as exc:
         summary_jobs[job_id]["status"] = "error"
         summary_jobs[job_id]["error"] = str(exc)
     finally:
+        # Clean up local temp file
         try:
             os.unlink(filepath)
         except OSError:
@@ -338,17 +354,23 @@ def _process_video_job(job_id, filepath, filename):
 def summarize_video():
     if not GEMINI_API_KEY:
         return jsonify({"success": False, "message": "GEMINI_API_KEY not configured on the server."}), 500
+
     file = request.files.get('video')
     if not file or file.filename == '':
         return jsonify({"success": False, "message": "No video file uploaded."}), 400
+
+    # Save to a temp file so we can process in background
     suffix = os.path.splitext(file.filename)[1] or ".mp4"
     tmp = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
-    file.save(tmp.name)
+    file.save(tmp)
     tmp.close()
+
     job_id = hashlib.sha256(f"{time.time()}_{file.filename}".encode()).hexdigest()[:12]
     summary_jobs[job_id] = {"status": "queued", "summary": None, "error": None}
+
     thread = threading.Thread(target=_process_video_job, args=(job_id, tmp.name, file.filename), daemon=True)
     thread.start()
+
     return jsonify({"success": True, "job_id": job_id})
 
 @app.route('/api/summary-status/<job_id>')
@@ -549,7 +571,6 @@ STUDENT_HTML = """
 </body>
 </html>
 """
-
 HOME_HTML = """
 <!DOCTYPE html>
 <html lang="he" dir="rtl">
@@ -598,7 +619,6 @@ LECTURER_HOME_HTML = """
 </body>
 </html>
 """
-
 COMMENTS_HTML = """
 <!DOCTYPE html>
 <html lang="he" dir="rtl">
@@ -648,6 +668,7 @@ CREATE_POLL_HTML = """
             <button type="submit">צור סקר</button>
         </form>
         <p><a href="/">חזרה לדף הבית</a></p>
+        
     </div>
 </body>
 </html>
@@ -684,8 +705,7 @@ POLL_HTML = """
 </body>
 </html>
 """
-
-VIDEO_SUMMARY_HTML = r"""
+VIDEO_SUMMARY_HTML = """
 <!DOCTYPE html>
 <html lang="he" dir="rtl">
 <head>
@@ -780,14 +800,7 @@ VIDEO_SUMMARY_HTML = r"""
 
         uploadArea.addEventListener('dragover', (e) => { e.preventDefault(); uploadArea.classList.add('dragover'); });
         uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('dragover'));
-        uploadArea.addEventListener('drop', (e) => {
-            e.preventDefault();
-            uploadArea.classList.remove('dragover');
-            if (e.dataTransfer.files.length > 0) {
-                fileInput.files = e.dataTransfer.files;
-                fileInput.dispatchEvent(new Event('change'));
-            }
-        });
+        uploadArea.addEventListener('drop', () => uploadArea.classList.remove('dragover'));
 
         fileInput.addEventListener('change', () => {
             const f = fileInput.files[0];
@@ -869,7 +882,7 @@ VIDEO_SUMMARY_HTML = r"""
         }
         function simpleMarkdown(md) {
             return md
-                .replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>')
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
                 .replace(/^### (.+)$/gm, '<h3>$1</h3>')
                 .replace(/^## (.+)$/gm, '<h2>$1</h2>')
                 .replace(/^# (.+)$/gm, '<h1>$1</h1>')
