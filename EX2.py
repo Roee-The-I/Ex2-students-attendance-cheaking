@@ -15,7 +15,6 @@ from flask import Flask, render_template_string, request, jsonify, g
 import qrcode
 import requests
 from geopy.distance import geodesic
-import google.generativeai as genai
 from google import genai
 app = Flask(__name__)
 # Class recordings are sent to the xAI API. Keep uploads under the host limit.
@@ -295,35 +294,29 @@ def process_video_summary(job_id, file_path, mime_type, original_filename):
         print(f"=== Starting job {job_id} ===")
         print(f"File: {file_path} | Size: {os.path.getsize(file_path)} bytes")
 
-        uploaded_file = genai.upload_file(path=file_path, mime_type=mime_type)
-        print(f"Uploaded to Gemini. State: {uploaded_file.state.name}")
+        # Upload with new SDK
+        uploaded_file = client.files.upload(file=file_path, config={"mime_type": mime_type})
+        print(f"Uploaded. Name: {uploaded_file.name}")
 
+        # Wait until ready
         while uploaded_file.state.name == "PROCESSING":
             time.sleep(3)
-            uploaded_file = genai.get_file(uploaded_file.name)
-            print(f"Gemini state: {uploaded_file.state.name}")
+            uploaded_file = client.files.get(name=uploaded_file.name)
+            print(f"State: {uploaded_file.state.name}")
 
         if uploaded_file.state.name == "FAILED":
-            raise Exception(f"Gemini failed to process the file: {uploaded_file.state}")
+            raise Exception("Gemini failed to process the file")
 
-        model = genai.GenerativeModel("gemini-2.5-flash")
+        print("Generating summary...")
+        response = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=[
+                "אתה עוזר הוראה מקצועי. סכם את ההרצאה המוקלטת הזו בעברית בצורה ברורה ומסודרת.\n\nכלול:\n- נושאים עיקריים\n- נקודות חשובות\n- מושגים חדשים\n- דוגמאות\n- סיכום קצר",
+                uploaded_file
+            ]
+        )
 
-        prompt = """
-        אתה עוזר הוראה מקצועי. סכם את ההרצאה המוקלטת הזו בעברית בצורה ברורה ומסודרת.
-
-        כלול:
-        - נושאים עיקריים שנלמדו
-        - נקודות חשובות והסברים מרכזיים
-        - מושגים חדשים
-        - דוגמאות או תרגילים שניתנו
-        - סיכום קצר בסוף
-
-        כתוב בצורה מסודרת עם כותרות ונקודות.
-        """
-
-        response = model.generate_content([prompt, uploaded_file])
-
-        summary = response.text if response.text else "לא התקבל סיכום מהמודל."
+        summary = response.text if response.text else "לא התקבל סיכום."
 
         summary_jobs[job_id].update({
             "status": "done",
