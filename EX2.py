@@ -309,7 +309,7 @@ def process_video_summary(job_id, file_path, mime_type, original_filename):
 
         print("Generating summary...")
         response = client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-3.8-flash",
             contents=[
                 "אתה עוזר הוראה מקצועי. סכם את ההרצאה המוקלטת הזו בעברית בצורה ברורה ומסודרת.\n\nכלול:\n- נושאים עיקריים\n- נקודות חשובות\n- מושגים חדשים\n- דוגמאות\n- סיכום קצר",
                 uploaded_file
