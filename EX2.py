@@ -836,24 +836,39 @@ VIDEO_SUMMARY_HTML = """
         const STATUS_PROGRESS = { queued: 10, uploading: 25, processing: 55, summarizing: 80, done: 100, error: 100 };
 
         async function uploadVideo() {
+            console.log('uploadVideo called');
             const f = fileInput.files[0];
-            if (!f) return;
+            if (!f) { console.log('no file'); return; }
             submitBtn.disabled = true;
             submitBtn.textContent = '⏳ מעלה...';
             document.getElementById('progress-section').style.display = 'block';
             document.getElementById('result-section').style.display = 'none';
             document.getElementById('error-box').innerHTML = '';
             setProgress(5, '📤 מעלה קובץ לשרת...');
+            console.log('starting fetch for', f.name, f.size);
 
             const formData = new FormData();
             formData.append('video', f);
 
             try {
                 const res = await fetch('/api/summarize-video', { method: 'POST', body: formData });
+                console.log('response status', res.status);
+                if (!res.ok) {
+                    const text = await res.text();
+                    console.error('server error', text);
+                    showError('שגיאת שרת: ' + res.status + ' - ' + text.substring(0, 150));
+                    resetBtn();
+                    return;
+                }
                 const data = await res.json();
+                console.log('response data', data);
                 if (!data.success) { showError(data.message); resetBtn(); return; }
                 pollStatus(data.job_id);
-            } catch (e) { showError('שגיאת רשת. נסו שנית.'); resetBtn(); }
+            } catch (e) {
+                console.error('fetch error', e);
+                showError('שגיאת רשת: ' + e.message);
+                resetBtn();
+            }
         }
 
         function pollStatus(jobId) {
