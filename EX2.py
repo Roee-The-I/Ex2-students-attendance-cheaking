@@ -15,11 +15,10 @@ from flask import Flask, render_template_string, request, jsonify, g
 import qrcode
 import requests
 from geopy.distance import geodesic
-import google.generativeai as genai
+from google import genai  # Updated to new SDK
 
 app = Flask(__name__)
-# Class recordings are sent to the xAI API. Keep uploads under the host limit.
-# The speech API itself accepts up to 500 MB when given a direct file URL.
+# Class recordings are sent to the Gemini API. Keep uploads under the host limit.
 app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024
 
 # --- SETTINGS ---
@@ -30,12 +29,11 @@ SECRET_SEED = "ARIEL_I2SE_CLASS_KEY"
 RENDER_URL = "https://ex2-students-attendance-cheaking.onrender.com"
 DB_PATH = "attendance.db"
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
-if GEMINI_API_KEY:
-    genai.configure(api_key=GEMINI_API_KEY)
+client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 
 # In-memory store for video summary jobs: job_id -> {status, summary, error}
 summary_jobs = {}
-stam=0;
+
 # Load allowed emails
 ALLOWED_EMAILS = set()
 csv_files = ["students.csv", "courseid_130158_participants.csv"]
@@ -111,7 +109,6 @@ def generate_token(time_window=None):
 def is_token_valid(token):
     """Accept token from current window or 1 previous window (~5-10 seconds)."""
     current_window = int(time.time() // 5)
-    # Allow current + 1 previous window (2 * 5s = 10 seconds max grace)
     for i in range(2):
         if token == generate_token(current_window - i):
             return True
@@ -159,7 +156,6 @@ def create_poll():
         options = request.form.get('options', '').strip()
         if question and options:
             db = get_db()
-            # כבה סקרים קודמים
             db.execute("UPDATE polls SET is_active = 0")
             now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             db.execute(
@@ -195,15 +191,16 @@ def poll():
     
     options = [opt.strip() for opt in poll['options'].split(',') if opt.strip()]
     return render_template_string(POLL_HTML, question=poll['question'], options=options)
+
 @app.route('/lecturer')
 def lecturer():
     return render_template_string(LECTURER_HOME_HTML)
+
 @app.route('/checkin')
 def checkin():
     qr_token = request.args.get('token', '')
     if not is_token_valid(qr_token):
         return "<h2 style='text-align:center;margin-top:60px;'>⏰ Session expired. Please scan the QR code again.</h2>", 403
-    # QR was valid at scan time → issue a longer-lived session token for form submission
     session_token = generate_session_token()
     return render_template_string(STUDENT_HTML, token=session_token)
 
@@ -295,52 +292,60 @@ def _process_video_job(job_id, filepath, filename):
     """Background thread: upload to Gemini File API, wait, summarize, clean up."""
     try:
         summary_jobs[job_id]["status"] = "uploading"
+        print(f"[JOB {job_id}] Starting upload of {filename}")
 
-        # Upload file to Gemini
-        video_file = genai.upload_file(path=filepath, display_name=filename)
+        if not client:
+            raise Exception("Gemini client not initialized - check GEMINI_API_KEY")
+
+        # Upload file to Gemini (new SDK)
+        video_file = client.files.upload(file=filepath)
         summary_jobs[job_id]["status"] = "processing"
+        print(f"[JOB {job_id}] Uploaded, state: {video_file.state.name}")
 
-        # Poll until Gemini finishes processing the video
+        # Poll until Gemini finishes processing the video (max ~10 min)
+        start_wait = time.time()
         while video_file.state.name == "PROCESSING":
+            if time.time() - start_wait > 600:
+                raise Exception("Timeout waiting for video processing")
             time.sleep(5)
-            video_file = genai.get_file(video_file.name)
+            video_file = client.files.get(name=video_file.name)
+            print(f"[JOB {job_id}] Still processing... state={video_file.state.name}")
 
         if video_file.state.name == "FAILED":
-            summary_jobs[job_id]["status"] = "error"
-            summary_jobs[job_id]["error"] = "Gemini failed to process the video file."
-            return
+            raise Exception("Gemini failed to process the video file.")
 
         summary_jobs[job_id]["status"] = "summarizing"
+        print(f"[JOB {job_id}] Starting summarization")
 
-        model = genai.GenerativeModel(model_name="gemini-2.0-flash")
-        response = model.generate_content(
-            [
-                video_file,
-                (
-                    "This is a university class lecture recording. "
-                    "Please provide a comprehensive summary in the SAME LANGUAGE the lecturer speaks in the video. "
-                    "Include:\n"
-                    "1. **Main Topics** – the key subjects covered\n"
-                    "2. **Key Points** – important concepts, definitions, or formulas explained\n"
-                    "3. **Examples** – any examples, demos, or exercises shown\n"
-                    "4. **Action Items** – homework, assignments, or reading mentioned\n"
-                    "5. **Timeline** – approximate timestamps for major topic transitions\n\n"
-                    "Format the summary in clear markdown."
-                ),
-            ],
-            request_options={"timeout": 600},
+        prompt = (
+            "This is a university class lecture recording. "
+            "Please provide a comprehensive summary in the SAME LANGUAGE the lecturer speaks in the video. "
+            "Include:\n"
+            "1. **Main Topics** – the key subjects covered\n"
+            "2. **Key Points** – important concepts, definitions, or formulas explained\n"
+            "3. **Examples** – any examples, demos, or exercises shown\n"
+            "4. **Action Items** – homework, assignments, or reading mentioned\n"
+            "5. **Timeline** – approximate timestamps for major topic transitions\n\n"
+            "Format the summary in clear markdown."
+        )
+
+        response = client.models.generate_content(
+            model="gemini-2.0-flash",
+            contents=[video_file, prompt]
         )
 
         summary_jobs[job_id]["status"] = "done"
         summary_jobs[job_id]["summary"] = response.text
+        print(f"[JOB {job_id}] Done")
 
         # Clean up remote file
         try:
-            genai.delete_file(video_file.name)
+            client.files.delete(name=video_file.name)
         except Exception:
             pass
 
     except Exception as exc:
+        print(f"[JOB {job_id}] ERROR: {exc}")
         summary_jobs[job_id]["status"] = "error"
         summary_jobs[job_id]["error"] = str(exc)
     finally:
@@ -352,7 +357,7 @@ def _process_video_job(job_id, filepath, filename):
 
 @app.route('/api/summarize-video', methods=['POST'])
 def summarize_video():
-    if not GEMINI_API_KEY:
+    if not GEMINI_API_KEY or not client:
         return jsonify({"success": False, "message": "GEMINI_API_KEY not configured on the server."}), 500
 
     file = request.files.get('video')
@@ -362,7 +367,7 @@ def summarize_video():
     # Save to a temp file so we can process in background
     suffix = os.path.splitext(file.filename)[1] or ".mp4"
     tmp = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
-    file.save(tmp)
+    file.save(tmp.name)  # Save to path for reliability
     tmp.close()
 
     job_id = hashlib.sha256(f"{time.time()}_{file.filename}".encode()).hexdigest()[:12]
@@ -571,6 +576,7 @@ STUDENT_HTML = """
 </body>
 </html>
 """
+
 HOME_HTML = """
 <!DOCTYPE html>
 <html lang="he" dir="rtl">
@@ -619,6 +625,7 @@ LECTURER_HOME_HTML = """
 </body>
 </html>
 """
+
 COMMENTS_HTML = """
 <!DOCTYPE html>
 <html lang="he" dir="rtl">
@@ -668,7 +675,6 @@ CREATE_POLL_HTML = """
             <button type="submit">צור סקר</button>
         </form>
         <p><a href="/">חזרה לדף הבית</a></p>
-        
     </div>
 </body>
 </html>
@@ -705,6 +711,7 @@ POLL_HTML = """
 </body>
 </html>
 """
+
 VIDEO_SUMMARY_HTML = """
 <!DOCTYPE html>
 <html lang="he" dir="rtl">
@@ -800,7 +807,14 @@ VIDEO_SUMMARY_HTML = """
 
         uploadArea.addEventListener('dragover', (e) => { e.preventDefault(); uploadArea.classList.add('dragover'); });
         uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('dragover'));
-        uploadArea.addEventListener('drop', () => uploadArea.classList.remove('dragover'));
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            if (e.dataTransfer.files.length > 0) {
+                fileInput.files = e.dataTransfer.files;
+                fileInput.dispatchEvent(new Event('change'));
+            }
+        });
 
         fileInput.addEventListener('change', () => {
             const f = fileInput.files[0];
@@ -843,10 +857,16 @@ VIDEO_SUMMARY_HTML = """
 
             try {
                 const res = await fetch('/api/summarize-video', { method: 'POST', body: formData });
+                if (!res.ok) {
+                    const text = await res.text();
+                    showError('שגיאת שרת: ' + res.status + ' ' + text.substring(0, 200));
+                    resetBtn();
+                    return;
+                }
                 const data = await res.json();
                 if (!data.success) { showError(data.message); resetBtn(); return; }
                 pollStatus(data.job_id);
-            } catch (e) { showError('שגיאת רשת. נסו שנית.'); resetBtn(); }
+            } catch (e) { showError('שגיאת רשת: ' + e.message); resetBtn(); }
         }
 
         function pollStatus(jobId) {
@@ -865,7 +885,9 @@ VIDEO_SUMMARY_HTML = """
                         showError(data.error || 'Unknown error');
                         resetBtn();
                     }
-                } catch (e) {}
+                } catch (e) {
+                    console.error(e);
+                }
             }, 3000);
         }
 
@@ -882,7 +904,7 @@ VIDEO_SUMMARY_HTML = """
         }
         function simpleMarkdown(md) {
             return md
-                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>')
                 .replace(/^### (.+)$/gm, '<h3>$1</h3>')
                 .replace(/^## (.+)$/gm, '<h2>$1</h2>')
                 .replace(/^# (.+)$/gm, '<h1>$1</h1>')
