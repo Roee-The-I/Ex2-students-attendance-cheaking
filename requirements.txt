@@ -3,4 +3,4 @@ qrcode[pil]
 geopy
 gunicorn
 requests
-google-generativeai
+google-genai
