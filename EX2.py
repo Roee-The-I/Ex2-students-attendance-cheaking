@@ -291,63 +291,63 @@ def attendance_list():
 def video_summary_page():
     return render_template_string(VIDEO_SUMMARY_HTML)
 
-def _process_video_job(job_id, filepath, filename):
-    """Background thread: upload to Gemini File API, wait, summarize, clean up."""
+def process_video_summary(job_id, file_path, mime_type, original_filename):
     try:
-        summary_jobs[job_id]["status"] = "uploading"
+        print(f"=== Starting job {job_id} ===")
+        print(f"File: {file_path} | Size: {os.path.getsize(file_path)} bytes")
 
-        # Upload file to Gemini
-        video_file = genai.upload_file(path=filepath, display_name=filename)
-        summary_jobs[job_id]["status"] = "processing"
+        uploaded_file = genai.upload_file(path=file_path, mime_type=mime_type)
+        print(f"Uploaded to Gemini. State: {uploaded_file.state.name}")
 
-        # Poll until Gemini finishes processing the video
-        while video_file.state.name == "PROCESSING":
-            time.sleep(5)
-            video_file = genai.get_file(video_file.name)
+        while uploaded_file.state.name == "PROCESSING":
+            time.sleep(3)
+            uploaded_file = genai.get_file(uploaded_file.name)
+            print(f"Gemini state: {uploaded_file.state.name}")
 
-        if video_file.state.name == "FAILED":
-            summary_jobs[job_id]["status"] = "error"
-            summary_jobs[job_id]["error"] = "Gemini failed to process the video file."
-            return
+        if uploaded_file.state.name == "FAILED":
+            raise Exception(f"Gemini failed to process the file: {uploaded_file.state}")
 
-        summary_jobs[job_id]["status"] = "summarizing"
+        model = genai.GenerativeModel("gemini-2.5-flash")
 
-        model = genai.GenerativeModel(model_name="gemini-2.0-flash")
-        response = model.generate_content(
-            [
-                video_file,
-                (
-                    "This is a university class lecture recording. "
-                    "Please provide a comprehensive summary in the SAME LANGUAGE the lecturer speaks in the video. "
-                    "Include:\n"
-                    "1. **Main Topics** – the key subjects covered\n"
-                    "2. **Key Points** – important concepts, definitions, or formulas explained\n"
-                    "3. **Examples** – any examples, demos, or exercises shown\n"
-                    "4. **Action Items** – homework, assignments, or reading mentioned\n"
-                    "5. **Timeline** – approximate timestamps for major topic transitions\n\n"
-                    "Format the summary in clear markdown."
-                ),
-            ],
-            request_options={"timeout": 600},
-        )
+        prompt = """
+        אתה עוזר הוראה מקצועי. סכם את ההרצאה המוקלטת הזו בעברית בצורה ברורה ומסודרת.
 
-        summary_jobs[job_id]["status"] = "done"
-        summary_jobs[job_id]["summary"] = response.text
+        כלול:
+        - נושאים עיקריים שנלמדו
+        - נקודות חשובות והסברים מרכזיים
+        - מושגים חדשים
+        - דוגמאות או תרגילים שניתנו
+        - סיכום קצר בסוף
 
-        # Clean up remote file
-        try:
-            genai.delete_file(video_file.name)
-        except Exception:
-            pass
+        כתוב בצורה מסודרת עם כותרות ונקודות.
+        """
 
-    except Exception as exc:
-        summary_jobs[job_id]["status"] = "error"
-        summary_jobs[job_id]["error"] = str(exc)
+        response = model.generate_content([prompt, uploaded_file])
+
+        summary = response.text if response.text else "לא התקבל סיכום מהמודל."
+
+        summary_jobs[job_id].update({
+            "status": "done",
+            "summary": summary,
+            "filename": original_filename
+        })
+        print(f"=== Job {job_id} DONE ===")
+
+    except Exception as e:
+        error_msg = str(e)
+        print(f"=== ERROR in job {job_id} ===")
+        print(error_msg)
+        import traceback
+        traceback.print_exc()
+        summary_jobs[job_id].update({
+            "status": "error",
+            "error": error_msg
+        })
     finally:
-        # Clean up local temp file
         try:
-            os.unlink(filepath)
-        except OSError:
+            if os.path.exists(file_path):
+                os.remove(file_path)
+        except:
             pass
 
 @app.route('/api/summarize-video', methods=['POST'])
@@ -359,7 +359,6 @@ def summarize_video():
     if not file or file.filename == '':
         return jsonify({"success": False, "message": "No video file uploaded."}), 400
 
-    # Save to a temp file so we can process in background
     suffix = os.path.splitext(file.filename)[1] or ".mp4"
     tmp = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
     file.save(tmp.name)
@@ -368,7 +367,12 @@ def summarize_video():
     job_id = hashlib.sha256(f"{time.time()}_{file.filename}".encode()).hexdigest()[:12]
     summary_jobs[job_id] = {"status": "queued", "summary": None, "error": None}
 
-    thread = threading.Thread(target=_process_video_job, args=(job_id, tmp.name, file.filename), daemon=True)
+    # כאן ה-thread החדש:
+    thread = threading.Thread(
+        target=process_video_summary,
+        args=(job_id, tmp.name, file.content_type or "video/mp4", file.filename),
+        daemon=True
+    )
     thread.start()
 
     return jsonify({"success": True, "job_id": job_id})
