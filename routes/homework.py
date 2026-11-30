@@ -4,36 +4,29 @@ Lecturer: logs in with LECTURER_PASSWORD, creates assignments, and uploads all
 graded homework files at once (each named by the student's email) together with
 a grades CSV (email, grade, optional comment).
 
-Student: logs in with a one-time code sent to their email, then requests an AI
-review of their own homework. Students can only ever see their own data.
+Student: logs in with their course email (no verification), then requests an
+AI review of their own homework. The pages only show the logged-in student's data.
 """
 
 import csv
-import hashlib
 import hmac
 import io
 import os
 import re
-import secrets
 import time
-import traceback
 from datetime import datetime
 from functools import wraps
 
-from flask import Blueprint, current_app, jsonify, render_template, request, session
+from flask import Blueprint, jsonify, render_template, request, session
 
 from config import (
     ALLOWED_EMAILS,
     HOMEWORK_MAX_FILE_BYTES,
     LECTURER_PASSWORD,
-    LOGIN_CODE_MAX_ATTEMPTS,
-    LOGIN_CODE_RESEND_SECONDS,
-    LOGIN_CODE_TTL_SECONDS,
 )
 from database import get_db
 from homework_files import email_from_filename, extract_homework
 from homework_review import PENDING_TIMEOUT_SECONDS, start_review
-from mailer import send_login_code
 
 
 homework_bp = Blueprint("homework", __name__)
@@ -354,14 +347,8 @@ def parse_grades_csv(data):
 
 
 # --------------------------------------------------------------------------
-# Student login with a one-time email code
+# Student login by email
 # --------------------------------------------------------------------------
-
-def _code_hash(email, code):
-    key = current_app.secret_key
-    key = key if isinstance(key, bytes) else str(key).encode()
-    return hmac.new(key, f"{email}:{code}".encode(), hashlib.sha256).hexdigest()
-
 
 def _is_known_student(db, email):
     if email in ALLOWED_EMAILS:
@@ -369,70 +356,14 @@ def _is_known_student(db, email):
     return db.execute("SELECT 1 FROM homework_submissions WHERE email = ? LIMIT 1", (email,)).fetchone() is not None
 
 
-@homework_bp.route("/api/homework/login/request-code", methods=["POST"])
-def request_code():
+@homework_bp.route("/api/homework/login", methods=["POST"])
+def student_login():
+    """Log a student in by email alone (no verification), like attendance check-in."""
     email = ((request.json or {}).get("email") or "").strip().lower()
     if not SIMPLE_EMAIL.match(email):
         return _error("נא להזין כתובת מייל תקינה.", 400)
-
-    generic = {"success": True, "message": "אם הכתובת רשומה בקורס, נשלח אליה קוד כניסה."}
-    db = get_db()
-    if not _is_known_student(db, email):
-        return jsonify(generic)
-
-    now = time.time()
-    previous = db.execute("SELECT created_at FROM login_codes WHERE email = ?", (email,)).fetchone()
-    if previous and now - previous["created_at"] < LOGIN_CODE_RESEND_SECONDS:
-        wait = int(LOGIN_CODE_RESEND_SECONDS - (now - previous["created_at"])) + 1
-        return _error(f"נא להמתין {wait} שניות לפני בקשת קוד חדש.", 429)
-
-    code = f"{secrets.randbelow(1_000_000):06d}"
-    db.execute(
-        "INSERT OR REPLACE INTO login_codes (email, code_hash, created_at, attempts) VALUES (?, ?, ?, 0)",
-        (email, _code_hash(email, code), now),
-    )
-    db.commit()
-
-    try:
-        channel = send_login_code(email, code)
-    except Exception:
-        traceback.print_exc()
-        db.execute("DELETE FROM login_codes WHERE email = ?", (email,))
-        db.commit()
-        return _error("שליחת המייל נכשלה. נסו שוב מאוחר יותר.", 502)
-
-    if channel == "log":
-        generic["message"] += " (שרת בדיקה: לא הוגדר שירות מייל, הקוד הודפס ביומן השרת.)"
-    return jsonify(generic)
-
-
-@homework_bp.route("/api/homework/login/verify", methods=["POST"])
-def verify_code():
-    data = request.json or {}
-    email = (data.get("email") or "").strip().lower()
-    code = re.sub(r"\D", "", str(data.get("code") or ""))
-    db = get_db()
-
-    row = db.execute("SELECT code_hash, created_at FROM login_codes WHERE email = ?", (email,)).fetchone()
-    if not row or time.time() - row["created_at"] > LOGIN_CODE_TTL_SECONDS:
-        return _error("הקוד פג תוקף או לא נמצא. בקשו קוד חדש.", 400)
-
-    # Count the attempt before checking, so parallel guesses can't exceed the limit.
-    cursor = db.execute(
-        "UPDATE login_codes SET attempts = attempts + 1 WHERE email = ? AND attempts < ?",
-        (email, LOGIN_CODE_MAX_ATTEMPTS),
-    )
-    db.commit()
-    if cursor.rowcount != 1:
-        db.execute("DELETE FROM login_codes WHERE email = ?", (email,))
-        db.commit()
-        return _error("יותר מדי ניסיונות. בקשו קוד חדש.", 400)
-
-    if not hmac.compare_digest(row["code_hash"], _code_hash(email, code)):
-        return _error("קוד שגוי.", 400)
-
-    db.execute("DELETE FROM login_codes WHERE email = ?", (email,))
-    db.commit()
+    if not _is_known_student(get_db(), email):
+        return _error("כתובת המייל לא נמצאה ברשימת הסטודנטים של הקורס.", 403)
     session["student_email"] = email
     session.permanent = True
     return jsonify({"success": True, "email": email})

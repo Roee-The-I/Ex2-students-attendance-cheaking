@@ -102,13 +102,5 @@ def init_db():
             PRIMARY KEY (assignment_id, email)
         )
     """)
-    db.execute("""
-        CREATE TABLE IF NOT EXISTS login_codes (
-            email TEXT PRIMARY KEY,
-            code_hash TEXT NOT NULL,
-            created_at REAL NOT NULL,
-            attempts INTEGER NOT NULL DEFAULT 0
-        )
-    """)
     db.commit()
     db.close()

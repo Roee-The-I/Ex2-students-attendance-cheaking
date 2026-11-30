@@ -15,7 +15,6 @@ This Flask application is organized into focused modules:
 - `routes/homework.py` - homework upload (lecturer), email-code login and AI reviews (students)
 - `homework_files.py` - reads PDF, code/text, Word, notebook and zip homework files
 - `homework_review.py` - builds the review prompt and runs Gemini in the background
-- `mailer.py` - sends student login codes (Brevo API, SMTP, or server log)
 - `static/markdown.js` - safe Markdown rendering for reviews
 - `templates/` - navigable HTML templates for each page
 
@@ -42,13 +41,14 @@ For a WSGI server, use `app:app`. Set `GEMINI_API_KEY` to enable recorded-lectur
 
 **Student** (`/homework`, linked from `/`):
 
-1. Enter their email and receive a 6-digit login code (valid 10 minutes, 5 attempts).
+1. Enter their course email (from `students.csv` or an uploaded homework). There is no verification step.
 2. See their own graded assignments and ask for a detailed review.
 3. Gemini reviews the work and compares it with up to 3 classmates' works that got a **higher** grade.
    Classmates are anonymized (emails redacted, the model is told never to identify or quote them).
    The review is saved, so later visits show it instantly. The lecturer can regenerate it.
 
-Students can only see their own homework and reviews. Other students' work is only ever sent to Gemini.
+The student pages only show the logged-in email's homework and reviews; other students' work is only ever sent to Gemini.
+Because login is by email alone, anyone who knows a classmate's email can open that classmate's review.
 
 ### Environment variables
 
@@ -58,11 +58,6 @@ Students can only see their own homework and reviews. Other students' work is on
 | `HOMEWORK_REVIEW_MODEL` | Optional, default `gemini-3.6-flash`. |
 | `LECTURER_PASSWORD` | Required; the homework management page refuses all logins without it. |
 | `FLASK_SECRET_KEY` | Long random string that signs login cookies. Without it, logins reset on every restart and break with multiple Gunicorn workers. |
-| `BREVO_API_KEY`, `MAIL_FROM_ADDRESS` | Send login codes through [Brevo](https://www.brevo.com/) (free, 300/day). Use this on Render's free tier, which blocks SMTP. `MAIL_FROM_ADDRESS` must be a sender verified in Brevo. |
-| `SMTP_USER`, `SMTP_PASSWORD` (`SMTP_HOST`, `SMTP_PORT`) | Alternative for local runs: e.g. Gmail with an [App Password](https://myaccount.google.com/apppasswords). Defaults to `smtp.gmail.com:587`. |
-| `MAIL_FROM_NAME` | Optional sender name. |
-
-With no email service configured, login codes are printed to the server log (handy for local testing).
 
 **Storage note:** homework files and reviews are stored in the SQLite database. On Render's free tier the
 disk is wiped whenever the service restarts or wakes up from sleep, so upload homework shortly before using it.
