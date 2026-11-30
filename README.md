@@ -58,7 +58,17 @@ Because login is by email alone, anyone who knows a classmate's email can open t
 | `HOMEWORK_REVIEW_MODELS` | Optional comma-separated models tried in order when one is overloaded. Default `gemini-3.6-flash,gemini-3.7-flash,gemini-3.5-flash,gemini-3.5-flash-lite`. |
 | `LECTURER_PASSWORD` | Required; the homework management page refuses all logins without it. |
 | `FLASK_SECRET_KEY` | Long random string that signs login cookies. Without it, logins reset on every restart and break with multiple Gunicorn workers. |
+| `ATTENDANCE_DB_PATH` | SQLite database file path. Set it to a path on a persistent mounted disk in hosted deployments. |
 
 **Storage note:** attendance records, homework files, and reviews are stored in the SQLite database
-(`attendance.db`). On Render's free tier the disk is ephemeral and may be wiped when the service restarts
-or wakes from sleep. Use a persistent disk or external database if hosted records must survive restarts.
+(`attendance.db` locally). The included `render.yaml` mounts persistent storage at `/var/data` and sets
+`ATTENDANCE_DB_PATH=/var/data/attendance.db`. This database file and the `attendance` table persist across
+deployments and service restarts while the persistent disk is attached. The app creates and upgrades the
+table automatically whenever it starts. The Render service must use this blueprint or have an equivalent
+persistent disk configuration; Render's free ephemeral filesystem does not provide restart-safe storage.
+
+**Homework persistence:** assignments, uploaded homework files (`content` BLOB), grades, lecturer
+comments, and generated AI reviews are also stored in SQLite on the same persistent disk. The lecturer
+does not need to keep the app open for saved submissions or completed reviews to remain available.
+Students can reopen the app and request their saved homework review independently; completed reviews are
+loaded from the database. Pending reviews are reclaimed and restarted automatically at application startup.

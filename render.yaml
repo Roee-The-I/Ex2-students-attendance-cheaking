@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: ex2-students-attendance-cheaking
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app
+    envVars:
+      - key: ATTENDANCE_DB_PATH
+        value: /var/data/attendance.db
+      - key: FLASK_SECRET_KEY
+        generateValue: true
+    disk:
+      name: attendance-data
+      mountPath: /var/data
+      sizeGB: 1

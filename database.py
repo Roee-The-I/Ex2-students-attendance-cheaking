@@ -1,5 +1,6 @@
 """SQLite connection setup and schema initialization."""
 
+import os
 import sqlite3
 
 from flask import g
@@ -10,6 +11,7 @@ from config import DB_PATH, STUDENT_DIRECTORY
 def get_db():
     """Return the request-local SQLite connection."""
     if "db" not in g:
+        os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
         g.db = sqlite3.connect(DB_PATH)
         g.db.row_factory = sqlite3.Row
     return g.db
@@ -24,6 +26,7 @@ def close_db(exception=None):
 
 def init_db():
     """Create required tables and upgrade the attendance table safely."""
+    os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
     db = sqlite3.connect(DB_PATH)
     db.execute("""
         CREATE TABLE IF NOT EXISTS attendance (
