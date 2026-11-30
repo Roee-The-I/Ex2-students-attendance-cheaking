@@ -1,17 +1,26 @@
 import time
 import io
+import os
+import re
+import html as html_lib
 import base64
 import hmac
 import hashlib
 import csv
 import json
 import sqlite3
+import tempfile
+import threading
 from datetime import datetime
 from flask import Flask, render_template_string, request, jsonify, g
 import qrcode
+import requests
 from geopy.distance import geodesic
-
+from google import genai
 app = Flask(__name__)
+# Class recordings are sent to the xAI API. Keep uploads under the host limit.
+# The speech API itself accepts up to 500 MB when given a direct file URL.
+app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024
 
 # --- SETTINGS ---
 BUILDINGS = {
@@ -37,6 +46,12 @@ MAX_ALLOWED_RADIUS_METERS = 80.0
 SECRET_SEED = "ARIEL_I2SE_CLASS_KEY"
 RENDER_URL = "https://ex2-students-attendance-cheaking.onrender.com"
 DB_PATH = "attendance.db"
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+if GEMINI_API_KEY:
+    client = genai.Client(api_key=GEMINI_API_KEY)
+# In-memory store for video summary jobs: job_id -> {status, summary, error}
+summary_jobs = {}
+stam=0;
 # Load allowed emails
 ALLOWED_EMAILS = set()
 csv_files = ["students.csv", "courseid_130158_participants.csv"]
@@ -367,6 +382,118 @@ def attendance_list():
         }
         for r in rows
     ])
+
+# --- VIDEO SUMMARY (Gemini) ---
+
+@app.route('/video-summary')
+def video_summary_page():
+    return render_template_string(VIDEO_SUMMARY_HTML)
+
+def process_video_summary(job_id, file_path, mime_type, original_filename):
+    try:
+        print(f"=== Starting job {job_id} ===")
+        print(f"File: {file_path} | Size: {os.path.getsize(file_path)} bytes")
+
+        # Upload with new SDK
+        uploaded_file = client.files.upload(file=file_path, config={"mime_type": mime_type})
+        print(f"Uploaded. Name: {uploaded_file.name}")
+
+        # Wait until ready
+        while uploaded_file.state.name == "PROCESSING":
+            time.sleep(3)
+            uploaded_file = client.files.get(name=uploaded_file.name)
+            print(f"State: {uploaded_file.state.name}")
+
+        if uploaded_file.state.name == "FAILED":
+            raise Exception("Gemini failed to process the file")
+
+        print("Generating critique...")
+        response = client.models.generate_content(
+            model="gemini-3.6-flash",
+            contents=[
+                """אתה מנתח הרצאות אקדמיות מקצועי. צפה בהרצאה המוקלטת וכתוב ביקורת מפורטת בעברית על איכות ההסבר של המרצה.
+
+    התמקד בנקודות הבאות:
+
+    1. **הסברים ברורים ומובנים**
+   - אילו חלקים הוסברו בצורה ברורה, מסודרת וקלה להבנה?
+   - ציין דוגמאות ספציפיות (אם אפשר עם חותמת זמן משוערת).
+
+    2. **גמגום, טעויות או הסברים לא ברורים**
+   - איפה המרצה גמגם, חזר על עצמו, או הסביר בצורה מבולבלת?
+   - האם היו טעויות עובדתיות או הסברים לא מדויקים?
+   - ציין את הנקודות האלה בצורה עניינית.
+
+    3. **מה כדאי לשפר**
+   - המלצות קונקרטיות לשיפור ההסבר, המבנה, או אופן ההעברה.
+
+    4. **מה כדאי להשאיר**
+   - נקודות חזקות שכדאי לשמר בהרצאות הבאות.
+
+    כתוב את הביקורת בצורה מסודרת, עניינית ובונה. השתמש בכותרות ונקודות.""",
+                uploaded_file
+            ]
+        )
+
+        summary = response.text if response.text else "לא התקבל סיכום."
+
+        summary_jobs[job_id].update({
+            "status": "done",
+            "summary": summary,
+            "filename": original_filename
+        })
+        print(f"=== Job {job_id} DONE ===")
+
+    except Exception as e:
+        error_msg = str(e)
+        print(f"=== ERROR in job {job_id} ===")
+        print(error_msg)
+        import traceback
+        traceback.print_exc()
+        summary_jobs[job_id].update({
+            "status": "error",
+            "error": error_msg
+        })
+    finally:
+        try:
+            if os.path.exists(file_path):
+                os.remove(file_path)
+        except:
+            pass
+
+@app.route('/api/summarize-video', methods=['POST'])
+def summarize_video():
+    if not GEMINI_API_KEY:
+        return jsonify({"success": False, "message": "GEMINI_API_KEY not configured on the server."}), 500
+
+    file = request.files.get('video')
+    if not file or file.filename == '':
+        return jsonify({"success": False, "message": "No video file uploaded."}), 400
+
+    suffix = os.path.splitext(file.filename)[1] or ".mp4"
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
+    file.save(tmp.name)
+    tmp.close()
+
+    job_id = hashlib.sha256(f"{time.time()}_{file.filename}".encode()).hexdigest()[:12]
+    summary_jobs[job_id] = {"status": "queued", "summary": None, "error": None}
+
+    # כאן ה-thread החדש:
+    thread = threading.Thread(
+        target=process_video_summary,
+        args=(job_id, tmp.name, file.content_type or "video/mp4", file.filename),
+        daemon=True
+    )
+    thread.start()
+
+    return jsonify({"success": True, "job_id": job_id})
+
+@app.route('/api/summary-status/<job_id>')
+def summary_status(job_id):
+    job = summary_jobs.get(job_id)
+    if not job:
+        return jsonify({"status": "not_found"}), 404
+    return jsonify(job)
 
 # --- HTML TEMPLATES ---
 LECTURER_HTML = """
@@ -751,6 +878,7 @@ LECTURER_HOME_HTML = """
         <a href="/qr" class="btn">📷 פתח QR לנוכחות ובחירת בניין</a>
         <a href="/comments" class="btn">📝 הערות והצעות</a>
         <a href="/create-poll" class="btn">צור סקר</a>
+        <a href="/video-summary" class="btn">🎬 סיכום הרצאה מוקלטת</a>
     </div>
     <script>
         fetch('/api/buildings')
@@ -852,5 +980,218 @@ POLL_HTML = """
 </body>
 </html>
 """
+VIDEO_SUMMARY_HTML = """
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>סיכום הרצאה מוקלטת</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: #f4f4f9; margin: 0; padding: 20px; }
+        .container { max-width: 700px; margin: 30px auto; }
+        .card { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        h2 { margin-top: 0; text-align: center; }
+        .upload-area {
+            border: 2px dashed #007bff; border-radius: 10px; padding: 40px 20px;
+            text-align: center; cursor: pointer; transition: background 0.2s;
+            margin: 20px 0; position: relative;
+        }
+        .upload-area:hover, .upload-area.dragover { background: #e8f0fe; }
+        .upload-area input[type="file"] {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            opacity: 0; cursor: pointer;
+        }
+        .upload-area .icon { font-size: 48px; margin-bottom: 10px; }
+        .upload-area .label { font-size: 16px; color: #555; }
+        .file-info { background: #f0f0f0; padding: 10px 15px; border-radius: 8px; margin: 10px 0; display: none; }
+        .file-info .name { font-weight: bold; }
+        .file-info .size { color: #777; font-size: 14px; }
+        button.submit-btn {
+            display: block; width: 100%; padding: 14px; border: none; border-radius: 8px;
+            background: #007bff; color: white; font-size: 16px; font-weight: bold;
+            cursor: pointer; margin-top: 15px;
+        }
+        button.submit-btn:hover { background: #0056b3; }
+        button.submit-btn:disabled { background: #aaa; cursor: not-allowed; }
+        .progress-section { display: none; margin-top: 20px; }
+        .progress-bar-bg { background: #e0e0e0; border-radius: 8px; height: 10px; overflow: hidden; }
+        .progress-bar { height: 100%; background: #007bff; border-radius: 8px; transition: width 0.5s; width: 0%; }
+        .progress-label { text-align: center; margin-top: 8px; font-size: 14px; color: #555; }
+        .result-section { display: none; margin-top: 25px; }
+        .result-section .summary-box {
+            background: #f9f9f9; border: 1px solid #ddd; border-radius: 10px;
+            padding: 20px; line-height: 1.7; direction: ltr; text-align: left;
+            max-height: 600px; overflow-y: auto;
+        }
+        .error-msg { color: #d32f2f; background: #fdecea; padding: 12px; border-radius: 8px; margin-top: 15px; }
+        .back-link { display: inline-block; margin-top: 15px; color: #007bff; text-decoration: none; font-weight: bold; }
+        .formats { font-size: 13px; color: #888; margin-top: 5px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <h2>🎬 סיכום הרצאה מוקלטת</h2>
+            <p style="text-align:center; color:#555;">העלו קובץ וידאו של הרצאה מוקלטת (Zoom, Meet, וכו') וקבלו סיכום אוטומטי באמצעות AI</p>
+
+            <div class="upload-area" id="upload-area">
+                <input type="file" id="video-file" accept="video/*,.mp4,.mkv,.avi,.mov,.webm,.m4v">
+                <div class="icon">📁</div>
+                <div class="label">גררו קובץ וידאו לכאן או לחצו לבחירה</div>
+                <div class="formats">MP4, MKV, AVI, MOV, WebM – עד 200MB</div>
+            </div>
+
+            <div class="file-info" id="file-info">
+                <span class="name" id="file-name"></span><br>
+                <span class="size" id="file-size"></span>
+            </div>
+
+            <button class="submit-btn" id="submit-btn" disabled onclick="uploadVideo()">📤 העלה וסכם</button>
+
+            <div class="progress-section" id="progress-section">
+                <div class="progress-bar-bg"><div class="progress-bar" id="progress-bar"></div></div>
+                <div class="progress-label" id="progress-label">מתחיל...</div>
+            </div>
+
+            <div class="result-section" id="result-section">
+                <h3>📝 סיכום ההרצאה:</h3>
+                <div class="summary-box" id="summary-box"></div>
+            </div>
+
+            <div id="error-box"></div>
+
+            <a href="/lecturer" class="back-link">← חזרה לדף המרצה</a>
+        </div>
+    </div>
+    <script>
+        const fileInput = document.getElementById('video-file');
+        const uploadArea = document.getElementById('upload-area');
+        const fileInfo = document.getElementById('file-info');
+        const fileName = document.getElementById('file-name');
+        const fileSize = document.getElementById('file-size');
+        const submitBtn = document.getElementById('submit-btn');
+
+        uploadArea.addEventListener('dragover', (e) => { e.preventDefault(); uploadArea.classList.add('dragover'); });
+        uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('dragover'));
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            if (e.dataTransfer.files.length > 0) {
+                fileInput.files = e.dataTransfer.files;
+                fileInput.dispatchEvent(new Event('change'));
+            }
+        });
+
+        fileInput.addEventListener('change', () => {
+            const f = fileInput.files[0];
+            if (f) {
+                fileName.textContent = f.name;
+                fileSize.textContent = formatBytes(f.size);
+                fileInfo.style.display = 'block';
+                submitBtn.disabled = false;
+            }
+        });
+
+        function formatBytes(b) {
+            if (b < 1024) return b + ' B';
+            if (b < 1024*1024) return (b/1024).toFixed(1) + ' KB';
+            return (b/(1024*1024)).toFixed(1) + ' MB';
+        }
+
+        const STATUS_LABELS = {
+            queued: '⏳ בתור לעיבוד...',
+            uploading: '📤 מעלה לשרת AI...',
+            processing: '🔄 מעבד את הוידאו (עלול לקחת מספר דקות)...',
+            summarizing: '✍️ כותב סיכום...',
+            done: '✅ הסתיים!',
+            error: '❌ שגיאה'
+        };
+        const STATUS_PROGRESS = { queued: 10, uploading: 25, processing: 55, summarizing: 80, done: 100, error: 100 };
+
+        async function uploadVideo() {
+            console.log('uploadVideo called');
+            const f = fileInput.files[0];
+            if (!f) { console.log('no file'); return; }
+            submitBtn.disabled = true;
+            submitBtn.textContent = '⏳ מעלה...';
+            document.getElementById('progress-section').style.display = 'block';
+            document.getElementById('result-section').style.display = 'none';
+            document.getElementById('error-box').innerHTML = '';
+            setProgress(5, '📤 מעלה קובץ לשרת...');
+            console.log('starting fetch for', f.name, f.size);
+
+            const formData = new FormData();
+            formData.append('video', f);
+
+            try {
+                const res = await fetch('/api/summarize-video', { method: 'POST', body: formData });
+                console.log('response status', res.status);
+                if (!res.ok) {
+                    const text = await res.text();
+                    console.error('server error', text);
+                    showError('שגיאת שרת: ' + res.status + ' - ' + text.substring(0, 150));
+                    resetBtn();
+                    return;
+                }
+                const data = await res.json();
+                console.log('response data', data);
+                if (!data.success) { showError(data.message); resetBtn(); return; }
+                pollStatus(data.job_id);
+            } catch (e) {
+                console.error('fetch error', e);
+                showError('שגיאת רשת: ' + e.message);
+                resetBtn();
+            }
+        }
+
+        function pollStatus(jobId) {
+            const iv = setInterval(async () => {
+                try {
+                    const res = await fetch('/api/summary-status/' + jobId);
+                    const data = await res.json();
+                    setProgress(STATUS_PROGRESS[data.status] || 0, STATUS_LABELS[data.status] || data.status);
+                    if (data.status === 'done') {
+                        clearInterval(iv);
+                        document.getElementById('result-section').style.display = 'block';
+                        document.getElementById('summary-box').innerHTML = simpleMarkdown(data.summary || '');
+                        resetBtn();
+                    } else if (data.status === 'error') {
+                        clearInterval(iv);
+                        showError(data.error || 'Unknown error');
+                        resetBtn();
+                    }
+                } catch (e) {}
+            }, 3000);
+        }
+
+        function setProgress(pct, label) {
+            document.getElementById('progress-bar').style.width = pct + '%';
+            document.getElementById('progress-label').textContent = label;
+        }
+        function showError(msg) {
+            document.getElementById('error-box').innerHTML = '<div class="error-msg">' + msg + '</div>';
+        }
+        function resetBtn() {
+            submitBtn.disabled = false;
+            submitBtn.textContent = '📤 העלה וסכם';
+        }
+        function simpleMarkdown(md) {
+            return md
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/^### (.+)$/gm, '<h3>$1</h3>')
+                .replace(/^## (.+)$/gm, '<h2>$1</h2>')
+                .replace(/^# (.+)$/gm, '<h1>$1</h1>')
+                .replace(/\\*\\*(.+?)\\*\\*/g, '<strong>$1</strong>')
+                .replace(/\\*(.+?)\\*/g, '<em>$1</em>')
+                .replace(/^- (.+)$/gm, '<li>$1</li>')
+                .replace(/\\n/g, '<br>');
+        }
+    </script>
+</body>
+</html>
+"""
+
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=True)
