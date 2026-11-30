@@ -4,7 +4,7 @@ import sqlite3
 
 from flask import g
 
-from config import DB_PATH
+from config import DB_PATH, STUDENT_DIRECTORY
 
 
 def get_db():
@@ -29,6 +29,7 @@ def init_db():
         CREATE TABLE IF NOT EXISTS attendance (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             email TEXT NOT NULL,
+            name TEXT,
             timestamp TEXT NOT NULL,
             date TEXT NOT NULL,
             distance REAL,
@@ -36,10 +37,19 @@ def init_db():
         )
     """)
 
-    # Keep existing databases compatible when the building column is missing.
+    # Keep existing databases compatible with newly added attendance columns.
     columns = [row[1] for row in db.execute("PRAGMA table_info(attendance)").fetchall()]
     if "building" not in columns:
         db.execute("ALTER TABLE attendance ADD COLUMN building TEXT")
+    if "name" not in columns:
+        db.execute("ALTER TABLE attendance ADD COLUMN name TEXT")
+
+    for email, name in STUDENT_DIRECTORY.items():
+        db.execute(
+            "UPDATE attendance SET name = ? "
+            "WHERE LOWER(email) = ? AND (name IS NULL OR name = '')",
+            (name, email.lower()),
+        )
 
     db.execute("""
         CREATE TABLE IF NOT EXISTS settings (

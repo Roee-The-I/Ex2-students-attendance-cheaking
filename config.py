@@ -73,12 +73,16 @@ HOMEWORK_COMPARISON_COUNT = 3              # higher-graded works shown to the LL
 HOMEWORK_MAX_FILE_BYTES = 25 * 1024 * 1024 # per uploaded homework file
 
 
-def load_allowed_emails():
-    """Load the class email allowlist from the first available CSV file."""
-    allowed = set()
+def load_student_directory():
+    """Load student names and emails from the first available class CSV."""
+    students = {}
     for csv_name in ("students.csv", "courseid_130158_participants.csv"):
         try:
-            with open(csv_name, newline="", encoding="utf-8") as csv_file:
+            csv_path = os.path.join(
+                os.path.dirname(os.path.abspath(__file__)),
+                csv_name,
+            )
+            with open(csv_path, newline="", encoding="utf-8-sig") as csv_file:
                 reader = csv.DictReader(csv_file)
                 for row in reader:
                     email = (
@@ -88,15 +92,34 @@ def load_allowed_emails():
                         or ""
                     ).strip().lower()
                     if email:
-                        allowed.add(email)
-            if allowed:
+                        first_name = (
+                            row.get("שם פרטי")
+                            or row.get("first_name")
+                            or row.get("First Name")
+                            or ""
+                        ).strip()
+                        last_name = (
+                            row.get("שם משפחה")
+                            or row.get("last_name")
+                            or row.get("Last Name")
+                            or ""
+                        ).strip()
+                        full_name = " ".join(
+                            part for part in (first_name, last_name) if part
+                        )
+                        students[email] = full_name or email
+            if students:
                 break
         except FileNotFoundError:
             continue
 
-    if not allowed:
-        allowed = {"test@example.com", "student@ariel.ac.il"}
-    return allowed
+    if not students:
+        return {
+            "test@example.com": "Test Student",
+            "student@ariel.ac.il": "Student",
+        }
+    return students
 
 
-ALLOWED_EMAILS = load_allowed_emails()
+STUDENT_DIRECTORY = load_student_directory()
+ALLOWED_EMAILS = set(STUDENT_DIRECTORY)
