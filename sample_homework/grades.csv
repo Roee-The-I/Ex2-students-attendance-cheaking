@@ -1,0 +1,7 @@
+﻿email,grade,comment
+dana.levi@example.com,98,עבודה מצוינת. בדיקות מקיפות ותיעוד טוב.
+omer.cohen@example.com,91,טוב מאוד. flatten משתמש בלולאה (נדרשה רקורסיה בלבד).
+noa.mizrahi@example.com,85,sum_digits לא עובד עבור מספרים שליליים. חסרים docstrings.
+yossi.katz@example.com,72,"fib איטי מאוד (ללא memoization). factorial לא מטפל במספר שלילי. palindrome לא מתעלם מסימני פיסוק."
+maya.peretz@example.com,64,"factorial(0) נכשל (רקורסיה אינסופית). fib איטי. palindrome לא מתעלם מאותיות גדולות. flatten חסר."
+eitan.bar@example.com,45,הפתרונות לא רקורסיביים ושתי שאלות חסרות.
