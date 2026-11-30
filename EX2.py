@@ -7,6 +7,7 @@ import base64
 import hmac
 import hashlib
 import csv
+import json
 import sqlite3
 import tempfile
 import threading
@@ -22,8 +23,25 @@ app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024
 
 # --- SETTINGS ---
-CLASSROOM_LAT = 32.1042
-CLASSROOM_LON = 35.1748
+BUILDINGS = {
+    "1":  {"name": "Building 1",  "lat": 32.10452245512855,  "lon": 35.211204124037685},
+    "2":  {"name": "Building 2",  "lat": 32.10417459252424,  "lon": 35.21014546202312},
+    "4":  {"name": "Building 4",  "lat": 32.10340998866653,  "lon": 35.209423370345434},
+    "5":  {"name": "Building 5",  "lat": 32.10282606398588,  "lon": 35.20951992986139},
+    "6":  {"name": "Building 6",  "lat": 32.10233529171799,  "lon": 35.20972109553017},
+    "7":  {"name": "Building 7",  "lat": 32.102358012714305, "lon": 35.2093938660428},
+    "8":  {"name": "Building 8",  "lat": 32.10282379189815,  "lon": 35.20915246724033},
+    "9":  {"name": "Building 9",  "lat": 32.10336909133284,  "lon": 35.20906931876403},
+    "10": {"name": "Building 10", "lat": 32.1044562229191,   "lon": 35.21004929102805},
+    "11": {"name": "Building 11", "lat": 32.10459760397598,  "lon": 35.21062894421201},
+    "20": {"name": "Building 20", "lat": 32.105545146770744, "lon": 35.21125141871579},
+    "51": {"name": "Building 51", "lat": 32.10331904124445,  "lon": 35.207279199602496},
+    "52": {"name": "Building 52", "lat": 32.10363887202031,  "lon": 35.20647154045083},
+    "53": {"name": "Building 53", "lat": 32.10372508706993,  "lon": 35.20723980159488},
+    "54": {"name": "Building 54", "lat": 32.104136693336194, "lon": 35.206583168140924},
+    "55": {"name": "Building 55", "lat": 32.104448177916204, "lon": 35.207446641147094},
+}
+DEFAULT_BUILDINGS = ["55"]
 MAX_ALLOWED_RADIUS_METERS = 80.0
 SECRET_SEED = "ARIEL_I2SE_CLASS_KEY"
 RENDER_URL = "https://ex2-students-attendance-cheaking.onrender.com"
@@ -73,7 +91,17 @@ def init_db():
             email TEXT NOT NULL,
             timestamp TEXT NOT NULL,
             date TEXT NOT NULL,
-            distance REAL
+            distance REAL,
+            building TEXT
+        )
+    """)
+    cols = [row[1] for row in db.execute("PRAGMA table_info(attendance)").fetchall()]
+    if "building" not in cols:
+        db.execute("ALTER TABLE attendance ADD COLUMN building TEXT")
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
         )
     """)
     db.execute("""
@@ -99,6 +127,29 @@ def init_db():
     db.close()
 
 init_db()
+
+def get_selected_buildings():
+    db = get_db()
+    row = db.execute("SELECT value FROM settings WHERE key = 'selected_buildings'").fetchone()
+    if not row:
+        return list(DEFAULT_BUILDINGS)
+    try:
+        ids = json.loads(row["value"])
+        valid = [str(building_id) for building_id in ids if str(building_id) in BUILDINGS]
+        return valid if valid else list(DEFAULT_BUILDINGS)
+    except (ValueError, TypeError):
+        return list(DEFAULT_BUILDINGS)
+
+def save_selected_buildings(building_ids):
+    valid = [str(building_id) for building_id in building_ids if str(building_id) in BUILDINGS]
+    ordered = [building_id for building_id in BUILDINGS if building_id in valid]
+    db = get_db()
+    db.execute(
+        "INSERT OR REPLACE INTO settings (key, value) VALUES ('selected_buildings', ?)",
+        (json.dumps(ordered),)
+    )
+    db.commit()
+    return ordered
 
 def generate_token(time_window=None):
     if time_window is None:
@@ -218,6 +269,34 @@ def get_qr_code():
     img_str = base64.b64encode(buffer.getvalue()).decode('utf-8')
     return jsonify({"qr_image": f"data:image/png;base64,{img_str}"})
 
+@app.route('/api/buildings', methods=['GET', 'POST'])
+def api_buildings():
+    if request.method == 'POST':
+        data = request.json or {}
+        selected = data.get('selected')
+        if not isinstance(selected, list):
+            return jsonify({"success": False, "message": "Invalid selection format."}), 400
+        valid = [str(building_id) for building_id in selected if str(building_id) in BUILDINGS]
+        if not valid:
+            return jsonify({"success": False, "message": "Please select at least one building."}), 400
+        saved = save_selected_buildings(valid)
+        return jsonify({
+            "success": True,
+            "selected": saved,
+            "selected_names": [BUILDINGS[building_id]["name"] for building_id in saved]
+        })
+
+    selected = get_selected_buildings()
+    buildings_list = [
+        {"id": building_id, "name": info["name"], "lat": info["lat"], "lon": info["lon"]}
+        for building_id, info in BUILDINGS.items()
+    ]
+    return jsonify({
+        "buildings": buildings_list,
+        "selected": selected,
+        "selected_names": [BUILDINGS[building_id]["name"] for building_id in selected]
+    })
+
 @app.route('/api/submit-attendance', methods=['POST'])
 def submit_attendance():
     data = request.json or {}
@@ -249,28 +328,36 @@ def submit_attendance():
     except (ValueError, TypeError):
         return jsonify({"success": False, "message": "Invalid coordinates received."}), 400
 
-    classroom_coords = (CLASSROOM_LAT, CLASSROOM_LON)
     student_coords = (lat, lon)
-    distance_meters = geodesic(classroom_coords, student_coords).meters
+    selected_ids = get_selected_buildings()
+    closest_building = None
+    distance_meters = None
+    for building_id in selected_ids:
+        building = BUILDINGS[building_id]
+        distance = geodesic((building["lat"], building["lon"]), student_coords).meters
+        if distance_meters is None or distance < distance_meters:
+            distance_meters = distance
+            closest_building = building
+
     effective_distance = max(0.0, distance_meters - (accuracy / 2))
 
     if effective_distance > MAX_ALLOWED_RADIUS_METERS:
         acc_text = f" (accuracy: ±{accuracy:.0f}m)" if accuracy > 0 else ""
         return jsonify({
             "success": False,
-            "message": f"Too far from classroom ({distance_meters:.0f}m away{acc_text}). Max allowed is {int(MAX_ALLOWED_RADIUS_METERS)}m."
+            "message": f"Too far from {closest_building['name']} ({distance_meters:.0f}m away{acc_text}). Max allowed is {int(MAX_ALLOWED_RADIUS_METERS)}m."
         }), 403
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     db.execute(
-        "INSERT INTO attendance (email, timestamp, date, distance) VALUES (?, ?, ?, ?)",
-        (email, now, today, round(distance_meters, 1))
+        "INSERT INTO attendance (email, timestamp, date, distance, building) VALUES (?, ?, ?, ?, ?)",
+        (email, now, today, round(distance_meters, 1), closest_building["name"])
     )
     db.commit()
 
     return jsonify({
         "success": True,
-        "message": f"Attendance recorded! ({distance_meters:.0f}m away)"
+        "message": f"Attendance recorded at {closest_building['name']}! ({distance_meters:.0f}m away)"
     })
 
 @app.route('/api/attendance-list')
@@ -278,10 +365,18 @@ def attendance_list():
     today = datetime.now().strftime("%Y-%m-%d")
     db = get_db()
     rows = db.execute(
-        "SELECT email, timestamp, distance FROM attendance WHERE date = ? ORDER BY timestamp DESC",
+        "SELECT email, timestamp, distance, building FROM attendance WHERE date = ? ORDER BY timestamp DESC",
         (today,)
     ).fetchall()
-    return jsonify([{"email": r["email"], "time": r["timestamp"].split(" ")[1], "distance": r["distance"]} for r in rows])
+    return jsonify([
+        {
+            "email": r["email"],
+            "time": r["timestamp"].split(" ")[1],
+            "distance": r["distance"],
+            "building": r["building"] or "-"
+        }
+        for r in rows
+    ])
 
 # --- VIDEO SUMMARY (Gemini) ---
 
@@ -419,7 +514,7 @@ LECTURER_HTML = """
     </div>
     <h3>Today's Attendance</h3>
     <table id="att-table">
-        <thead><tr><th>Email</th><th>Time</th><th>Distance (m)</th></tr></thead>
+        <thead><tr><th>Email</th><th>Building</th><th>Time</th><th>Distance (m)</th></tr></thead>
         <tbody></tbody>
     </table>
     <script>
@@ -435,7 +530,7 @@ LECTURER_HTML = """
                     const tbody = document.querySelector('#att-table tbody');
                     tbody.innerHTML = '';
                     data.forEach(r => {
-                        tbody.innerHTML += `<tr><td>${r.email}</td><td>${r.time}</td><td>${r.distance}</td></tr>`;
+                        tbody.innerHTML += `<tr><td>${r.email}</td><td>${r.building}</td><td>${r.time}</td><td>${r.distance}</td></tr>`;
                     });
                 });
         }
@@ -621,16 +716,110 @@ LECTURER_HOME_HTML = """
         .box { background: white; padding: 30px; border-radius: 12px; max-width: 420px; margin: 40px auto; text-align: center; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
         a.btn { display: block; background: #007bff; color: white; padding: 14px; margin: 12px 0; border-radius: 8px; text-decoration: none; font-weight: bold; }
         a.btn:hover { background: #0056b3; }
+        .loc-pill { background: #e8f2ff; color: #0056b3; padding: 8px 12px; border-radius: 8px; font-size: 14px; font-weight: bold; margin-bottom: 16px; }
+        .building-choices { text-align: right; background: #f8fafc; padding: 14px; margin: 16px 0; border-radius: 8px; }
+        .building-choices h3 { margin: 0 0 10px; }
+        .building-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 220px; overflow-y: auto; }
+        .building-option { display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid #dfe4ea; border-radius: 6px; background: white; }
+        #building-status { min-height: 18px; margin-top: 10px; font-size: 13px; font-weight: bold; }
     </style>
 </head>
 <body>
     <div class="box">
         <h2>דף המרצה</h2>
-        <a href="/qr" class="btn">📷 פתח QR לנוכחות</a>
+        <div id="active-bldg" class="loc-pill">📍 טוען מיקום פעיל...</div>
+        <section class="building-choices">
+            <h3>בחרו בניין שבו מתקיים השיעור</h3>
+            <div id="building-options" class="building-options">טוען רשימת בניינים...</div>
+            <div id="building-status" role="status"></div>
+        </section>
+        <a href="/qr" class="btn">📷 פתח QR לנוכחות ובחירת בניין</a>
         <a href="/comments" class="btn">📝 הערות והצעות</a>
         <a href="/create-poll" class="btn">צור סקר</a>
         <a href="/video-summary" class="btn">🎬 סיכום הרצאה מוקלטת</a>
     </div>
+    <script>
+        const buildingOptions = document.getElementById('building-options');
+        const buildingStatus = document.getElementById('building-status');
+
+        function setBuildingStatus(message, color) {
+            buildingStatus.innerText = message;
+            buildingStatus.style.color = color;
+        }
+
+        function updateActiveBuildings(names) {
+            document.getElementById('active-bldg').innerText =
+                '📍 מיקום פעיל: ' + (names.join(', ') || 'לא נבחר');
+        }
+
+        function renderBuildingOptions(buildings, selected) {
+            buildingOptions.innerHTML = '';
+            buildings.forEach(building => {
+                const label = document.createElement('label');
+                label.className = 'building-option';
+
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.value = building.id;
+                checkbox.checked = selected.includes(building.id);
+                checkbox.addEventListener('change', async () => {
+                    const checked = Array.from(
+                        buildingOptions.querySelectorAll('input:checked')
+                    ).map(input => input.value);
+                    if (!checked.length) {
+                        checkbox.checked = true;
+                        setBuildingStatus('יש לבחור לפחות בניין אחד.', '#b45309');
+                        return;
+                    }
+
+                    buildingOptions.querySelectorAll('input').forEach(input => { input.disabled = true; });
+                    setBuildingStatus('שומר בחירת בניין...', '#555');
+                    try {
+                        const response = await fetch('/api/buildings', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ selected: checked })
+                        });
+                        const result = await response.json();
+                        if (!response.ok || !result.success) {
+                            throw new Error(result.message || 'לא ניתן לשמור את הבחירה.');
+                        }
+                        updateActiveBuildings(result.selected_names);
+                        renderBuildingOptions(buildings, result.selected);
+                        setBuildingStatus('הבחירה נשמרה.', 'green');
+                    } catch (error) {
+                        checkbox.checked = !checkbox.checked;
+                        setBuildingStatus('שגיאה בשמירת הבחירה: ' + error.message, 'red');
+                    } finally {
+                        buildingOptions.querySelectorAll('input').forEach(input => { input.disabled = false; });
+                    }
+                });
+
+                const name = document.createElement('span');
+                name.innerText = building.name;
+                label.appendChild(checkbox);
+                label.appendChild(name);
+                buildingOptions.appendChild(label);
+            });
+        }
+
+        async function loadBuildingOptions() {
+            try {
+                const response = await fetch('/api/buildings');
+                if (!response.ok) {
+                    throw new Error('לא ניתן לטעון את רשימת הבניינים.');
+                }
+                const data = await response.json();
+                renderBuildingOptions(data.buildings, data.selected);
+                updateActiveBuildings(data.selected_names);
+            } catch (error) {
+                buildingOptions.innerText = error.message;
+                setBuildingStatus('בדקו את החיבור ונסו לרענן את הדף.', 'red');
+            }
+        }
+
+        loadBuildingOptions();
+    </script>
 </body>
 </html>
 """
