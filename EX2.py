@@ -1,15 +1,6 @@
-import time
-import io
-import base64
-import hmac
-import hashlib
-import csv
-import sqlite3
-from datetime import datetime
-from flask import Flask, render_template_string, request, jsonify, g
-import qrcode
-from geopy.distance import geodesic
+"""Backward-compatible entry point for the original EX2.py launch command.
 
+<<<<<<< HEAD
 app = Flask(__name__)
 
 # --- SETTINGS ---
@@ -224,90 +215,19 @@ LECTURER_HTML = """
     </script>
 </body>
 </html>
+=======
+Run this file directly, or use ``app.py`` and the ``app`` object with a WSGI server.
+The application implementation is split across the modules in this project.
+>>>>>>> roeeBreanch
 """
 
-STUDENT_HTML = """
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Student Attendance</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <style>
-        body { font-family: Arial, sans-serif; padding: 20px; background: #eef2f3; }
-        .box { background: white; padding: 25px; border-radius: 10px; max-width: 400px; margin: auto; }
-        input, button { width: 100%; padding: 12px; margin: 8px 0; box-sizing: border-box; border-radius: 6px; font-size: 16px; }
-        button { background: #007bff; color: white; border: none; font-weight: bold; cursor: pointer; }
-        #status { font-weight: bold; margin-top: 15px; }
-        #loc-status { font-size: 14px; margin: 10px 0; padding: 10px; border-radius: 6px; background: #f8f9fa; border: 1px solid #ddd; }
-    </style>
-</head>
-<body>
-    <div class="box">
-        <h3>Classroom Attendance</h3>
-        <div id="loc-status">📍 Requesting GPS location...</div>
-        <label>Email:</label>
-        <input type="email" id="email" placeholder="your.email@example.com">
-        <input type="hidden" id="token" value="{{ token }}">
-        <button onclick="checkIn()">Submit Attendance</button>
-        <div id="status"></div>
-    </div>
-    <script>
-        let userLocation = null;
-        let retryTimer = null;
-        let watchId = null;
+from app_factory import create_app
 
-        function requestLocation() {
-            if (userLocation) return;
-            const locStatus = document.getElementById('loc-status');
-            if (!navigator.geolocation) {
-                locStatus.innerText = "❌ Geolocation is not supported by your browser.";
-                locStatus.style.color = "red";
-                return;
-            }
-            locStatus.innerText = "📍 Acquiring GPS location...";
-            locStatus.style.color = "#333";
 
-            if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+app = create_app()
 
-            watchId = navigator.geolocation.watchPosition(
-                (pos) => {
-                    userLocation = {
-                        latitude: pos.coords.latitude,
-                        longitude: pos.coords.longitude,
-                        accuracy: pos.coords.accuracy
-                    };
-                    if (watchId !== null) {
-                        navigator.geolocation.clearWatch(watchId);
-                        watchId = null;
-                    }
-                    if (retryTimer) {
-                        clearTimeout(retryTimer);
-                        retryTimer = null;
-                    }
-                    locStatus.innerText = `✅ Location acquired (Accuracy: ±${Math.round(pos.coords.accuracy)}m)`;
-                    locStatus.style.color = "green";
-                },
-                (err) => {
-                    if (userLocation) return;
-                    locStatus.style.color = "red";
-                    if (err.code === 1) {
-                        locStatus.innerText = "❌ Location permission denied. Please allow location access.";
-                    } else if (err.code === 2) {
-                        locStatus.innerText = "⚠️ Device GPS is disabled. Please turn on location services.";
-                        if (!retryTimer) {
-                            retryTimer = setTimeout(() => { retryTimer = null; if (!userLocation) requestLocation(); }, 3000);
-                        }
-                    } else {
-                        locStatus.innerText = "⏳ Acquiring GPS signal (retrying...)";
-                        if (!retryTimer) {
-                            retryTimer = setTimeout(() => { retryTimer = null; if (!userLocation) requestLocation(); }, 3000);
-                        }
-                    }
-                },
-                { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-            );
-        }
 
+<<<<<<< HEAD
         window.addEventListener('DOMContentLoaded', requestLocation);
         document.addEventListener('visibilitychange', () => {
             if (!document.hidden && !userLocation) requestLocation();
@@ -389,3 +309,7 @@ COMMENTS_HTML = """
 """
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=True)
+=======
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=5000, debug=True)
+>>>>>>> roeeBreanch

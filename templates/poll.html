@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>סקר התלמידים</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            padding: 40px 35px;
+            max-width: 520px;
+            width: 100%;
+            text-align: center;
+        }
+        h1, h2 {
+            margin: 0 0 10px 0;
+            color: #333;
+        }
+        .icon {
+            font-size: 56px;
+            margin-bottom: 10px;
+        }
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 16px;
+            line-height: 1.5;
+        }
+        /* Poll form styles */
+        .poll-question {
+            font-size: 22px;
+            font-weight: 600;
+            color: #2c3e50;
+            margin-bottom: 25px;
+            line-height: 1.4;
+        }
+        .option {
+            background: #f8f9ff;
+            border: 2px solid #e0e6ff;
+            border-radius: 12px;
+            padding: 14px 18px;
+            margin: 10px 0;
+            text-align: right;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .option:hover {
+            border-color: #667eea;
+            background: #f0f2ff;
+        }
+        .option input[type="radio"] {
+            width: 20px;
+            height: 20px;
+            accent-color: #667eea;
+        }
+        .option label {
+            flex: 1;
+            cursor: pointer;
+            font-size: 16px;
+            color: #333;
+        }
+        input[type="email"] {
+            width: 100%;
+            padding: 14px 16px;
+            border: 2px solid #e0e0e0;
+            border-radius: 12px;
+            font-size: 16px;
+            margin: 8px 0 20px 0;
+            font-family: inherit;
+        }
+        input[type="email"]:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        .submit-btn {
+            width: 100%;
+            padding: 16px;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .submit-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(102, 126, 234, 0.4);
+        }
+        .back {
+            display: inline-block;
+            margin-top: 25px;
+            color: #667eea;
+            text-decoration: none;
+            font-weight: 500;
+        }
+        .back:hover { text-decoration: underline; }
+
+        /* Empty state styles - improved */
+        .empty-state {
+            padding: 30px 15px 20px 15px;
+        }
+        .empty-icon {
+            font-size: 90px;
+            margin-bottom: 10px;
+            animation: float 3s ease-in-out infinite;
+        }
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-12px); }
+        }
+        .empty-title {
+            font-size: 26px;
+            color: #2c3e50;
+            margin: 10px 0 15px 0;
+            font-weight: 700;
+        }
+        .empty-text {
+            color: #555;
+            font-size: 17px;
+            line-height: 1.7;
+            max-width: 400px;
+            margin: 0 auto 25px auto;
+        }
+        .empty-card {
+            background: linear-gradient(135deg, #f8f9ff, #eef1ff);
+            border-radius: 16px;
+            padding: 20px;
+            margin: 15px 0 10px 0;
+            border: 1px solid #e0e6ff;
+        }
+        .empty-card p {
+            margin: 0;
+            font-size: 15px;
+            color: #444;
+        }
+        .refresh-btn {
+            display: inline-block;
+            margin-top: 10px;
+            padding: 12px 24px;
+            background: #667eea;
+            color: white;
+            text-decoration: none;
+            border-radius: 10px;
+            font-weight: 600;
+            transition: background 0.2s;
+        }
+        .refresh-btn:hover {
+            background: #5a6fd8;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        {% if question %}
+            <!-- יש סקר פעיל -->
+            <div class="icon">🗳️</div>
+            <h2>סקר פעיל</h2>
+            <p class="subtitle">המרצה העלה סקר חדש — נשמח לשמוע את דעתך!</p>
+
+            <form method="POST">
+                <div class="poll-question">{{ question }}</div>
+
+                <label style="display:block; text-align:right; font-weight:600; margin-bottom:6px;">האימייל שלך:</label>
+                <input type="email" name="email" required placeholder="name@example.com">
+
+                {% for opt in options %}
+                    <div class="option">
+                        <input type="radio" name="choice" id="opt{{ loop.index }}" value="{{ opt }}" required>
+                        <label for="opt{{ loop.index }}">{{ opt }}</label>
+                    </div>
+                {% endfor %}
+
+                <button type="submit" class="submit-btn">שלח את התשובה שלי</button>
+            </form>
+
+        {% else %}
+            <!-- אין סקר פעיל - מצב ידידותי ומעוצב -->
+            <div class="empty-state">
+                <div class="empty-icon">☕</div>
+                <div class="empty-title">רגע של הפסקה</div>
+                <p class="empty-text">
+                    כרגע אין סקר פעיל.<br>
+                    המרצה עדיין לא העלה סקר חדש לכיתה.
+                </p>
+                <div class="empty-card">
+                    <p>✨ ברגע שהמרצה ייצור סקר חדש — הוא יופיע כאן מיד<br>
+                    ותוכל לענות עליו בקלות ובמהירות.</p>
+                </div>
+                <a href="" class="refresh-btn" onclick="location.reload(); return false;">רענן את הדף</a>
+            </div>
+        {% endif %}
+
+        <a href="/" class="back">← חזרה לדף הבית</a>
+    </div>
+</body>
+</html>

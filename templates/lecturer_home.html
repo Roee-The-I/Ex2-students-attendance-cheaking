@@ -1,0 +1,119 @@
+
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>דף הבית - מרצה</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #f4f4f9; margin: 0; padding: 20px; }
+        .box { background: white; padding: 30px; border-radius: 12px; max-width: 420px; margin: 40px auto; text-align: center; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        a.btn { display: block; background: #007bff; color: white; padding: 14px; margin: 12px 0; border-radius: 8px; text-decoration: none; font-weight: bold; }
+        a.btn:hover { background: #0056b3; }
+        .loc-pill { background: #e8f2ff; color: #0056b3; padding: 8px 12px; border-radius: 8px; font-size: 14px; font-weight: bold; margin-bottom: 16px; }
+        .building-choices { text-align: right; background: #f8fafc; padding: 14px; margin: 16px 0; border-radius: 8px; }
+        .building-choices h3 { margin: 0 0 10px; }
+        .building-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 220px; overflow-y: auto; }
+        .building-option { display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid #dfe4ea; border-radius: 6px; background: white; }
+        #building-status { min-height: 18px; margin-top: 10px; font-size: 13px; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="box">
+        <h2>דף המרצה</h2>
+        <div id="active-bldg" class="loc-pill">📍 טוען מיקום פעיל...</div>
+        <section class="building-choices">
+            <h3>בחרו בניין שבו מתקיים השיעור</h3>
+            <div id="building-options" class="building-options">טוען רשימת בניינים...</div>
+            <div id="building-status" role="status"></div>
+        </section>
+        <a href="/qr" class="btn">📷 פתח QR לנוכחות ובחירת בניין</a>
+        <a href="/comments" class="btn">📝 הערות והצעות</a>
+        <a href="/create-poll" class="btn">צור סקר</a>
+        <a href="/video-summary" class="btn">🎬 סיכום הרצאה מוקלטת</a>
+        <a href="/lecturer/homework" class="btn">📚 עבודות בית ומשוב AI</a>
+    </div>
+    <script>
+        const buildingOptions = document.getElementById('building-options');
+        const buildingStatus = document.getElementById('building-status');
+
+        function setBuildingStatus(message, color) {
+            buildingStatus.innerText = message;
+            buildingStatus.style.color = color;
+        }
+
+        function updateActiveBuildings(names) {
+            document.getElementById('active-bldg').innerText =
+                '📍 מיקום פעיל: ' + (names.join(', ') || 'לא נבחר');
+        }
+
+        function renderBuildingOptions(buildings, selected) {
+            buildingOptions.innerHTML = '';
+            buildings.forEach(building => {
+                const label = document.createElement('label');
+                label.className = 'building-option';
+
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.value = building.id;
+                checkbox.checked = selected.includes(building.id);
+                checkbox.addEventListener('change', async () => {
+                    const checked = Array.from(
+                        buildingOptions.querySelectorAll('input:checked')
+                    ).map(input => input.value);
+                    if (!checked.length) {
+                        checkbox.checked = true;
+                        setBuildingStatus('יש לבחור לפחות בניין אחד.', '#b45309');
+                        return;
+                    }
+
+                    buildingOptions.querySelectorAll('input').forEach(input => { input.disabled = true; });
+                    setBuildingStatus('שומר בחירת בניין...', '#555');
+                    try {
+                        const response = await fetch('/api/buildings', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ selected: checked })
+                        });
+                        const result = await response.json();
+                        if (!response.ok || !result.success) {
+                            throw new Error(result.message || 'לא ניתן לשמור את הבחירה.');
+                        }
+                        updateActiveBuildings(result.selected_names);
+                        renderBuildingOptions(buildings, result.selected);
+                        setBuildingStatus('הבחירה נשמרה.', 'green');
+                    } catch (error) {
+                        checkbox.checked = !checkbox.checked;
+                        setBuildingStatus('שגיאה בשמירת הבחירה: ' + error.message, 'red');
+                    } finally {
+                        buildingOptions.querySelectorAll('input').forEach(input => { input.disabled = false; });
+                    }
+                });
+
+                const name = document.createElement('span');
+                name.innerText = building.name;
+                label.appendChild(checkbox);
+                label.appendChild(name);
+                buildingOptions.appendChild(label);
+            });
+        }
+
+        async function loadBuildingOptions() {
+            try {
+                const response = await fetch('/api/buildings');
+                if (!response.ok) {
+                    throw new Error('לא ניתן לטעון את רשימת הבניינים.');
+                }
+                const data = await response.json();
+                renderBuildingOptions(data.buildings, data.selected);
+                updateActiveBuildings(data.selected_names);
+            } catch (error) {
+                buildingOptions.innerText = error.message;
+                setBuildingStatus('בדקו את החיבור ונסו לרענן את הדף.', 'red');
+            }
+        }
+
+        loadBuildingOptions();
+    </script>
+</body>
+</html>

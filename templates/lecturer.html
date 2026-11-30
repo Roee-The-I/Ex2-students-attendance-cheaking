@@ -1,0 +1,79 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Lecturer - Attendance</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body { font-family: Arial, sans-serif; text-align: center; margin: 20px; background: #f4f4f9; }
+        .card { background: white; padding: 20px; display: inline-block; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        img { width: 280px; height: 280px; }
+        table { margin: 10px auto 35px; border-collapse: collapse; width: 90%; max-width: 700px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background: #007bff; color: white; }
+        .day-heading { margin: 30px 0 5px; }
+        #attendance-by-day { width: 100%; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h2>Scan QR to Mark Attendance</h2>
+        <p>Updates every 5 seconds</p>
+        <img id="qr-img" src="" alt="QR Code">
+    </div>
+    <h3>Attendance by Day</h3>
+    <div id="attendance-by-day"></div>
+    <script>
+        function refreshQR() {
+            fetch('/api/qr-code')
+                .then(res => res.json())
+                .then(data => { document.getElementById('qr-img').src = data.qr_image; });
+        }
+        function loadAttendance() {
+            fetch('/api/attendance-list')
+                .then(res => res.json())
+                .then(data => {
+                    const container = document.getElementById('attendance-by-day');
+                    container.innerHTML = '';
+
+                    if (data.length === 0) {
+                        container.innerHTML = '<p>No attendance records yet.</p>';
+                        return;
+                    }
+
+                    const byDate = {};
+                    data.forEach(r => {
+                        if (!byDate[r.date]) byDate[r.date] = [];
+                        byDate[r.date].push(r);
+                    });
+
+                    Object.keys(byDate).sort((a, b) => b.localeCompare(a)).forEach(date => {
+                        const heading = document.createElement('h4');
+                        heading.className = 'day-heading';
+                        heading.textContent = date;
+                        container.appendChild(heading);
+
+                        const table = document.createElement('table');
+                        table.innerHTML = '<thead><tr><th>Full Name</th><th>Email</th><th>Building</th><th>Time</th><th>Distance (m)</th></tr></thead><tbody></tbody>';
+                        const tbody = table.querySelector('tbody');
+
+                        byDate[date].forEach(r => {
+                            const row = document.createElement('tr');
+                            [r.name, r.email, r.building, r.time, r.distance].forEach(value => {
+                                const cell = document.createElement('td');
+                                cell.textContent = value == null ? '-' : value;
+                                row.appendChild(cell);
+                            });
+                            tbody.appendChild(row);
+                        });
+                        container.appendChild(table);
+                    });
+                });
+        }
+        refreshQR();
+        loadAttendance();
+        setInterval(refreshQR, 5000);
+        setInterval(loadAttendance, 5000);
+    </script>
+</body>
+</html>

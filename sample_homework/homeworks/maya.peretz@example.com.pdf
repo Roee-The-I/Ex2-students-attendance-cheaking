@@ -1,0 +1,60 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 823 >>
+stream
+BT /F1 11 Tf 14 TL 60 780 Td
+(Exercise 3 - Recursion          Maya Peretz) Tj T*
+() Tj T*
+(def factorial\(n\):) Tj T*
+(    if n == 1:) Tj T*
+(        return 1) Tj T*
+(    return n * factorial\(n - 1\)) Tj T*
+() Tj T*
+(def fib\(n\):) Tj T*
+(    if n == 0: return 0) Tj T*
+(    if n == 1: return 1) Tj T*
+(    return fib\(n-1\) + fib\(n-2\)) Tj T*
+() Tj T*
+(def sum_digits\(n\):) Tj T*
+(    if n == 0:) Tj T*
+(        return 0) Tj T*
+(    return n % 10 + sum_digits\(n // 10\)) Tj T*
+() Tj T*
+(def is_palindrome\(s\):) Tj T*
+(    if len\(s\) < 2:) Tj T*
+(        return True) Tj T*
+(    if s[0] != s[-1]:) Tj T*
+(        return False) Tj T*
+(    return is_palindrome\(s[1:-1]\)) Tj T*
+() Tj T*
+(# I did not finish flatten.) Tj T*
+() Tj T*
+(Tests: factorial\(5\) = 120, fib\(10\) = 55, is_palindrome\('abba'\) = True) Tj T*
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000001115 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1183
+%%EOF

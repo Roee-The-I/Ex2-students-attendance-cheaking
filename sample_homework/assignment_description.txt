@@ -1,0 +1,11 @@
+Exercise 3 - Recursion (max grade 100)
+
+Implement the following functions in Python. Every function MUST be recursive (no loops).
+
+1. factorial(n) - return n!. Raise ValueError for negative n. (15 pts)
+2. fib(n) - return the n-th Fibonacci number (fib(0)=0, fib(1)=1). Must run fast for n=80, use memoization. (20 pts)
+3. sum_digits(n) - return the sum of the digits of an integer. Must work for negative numbers. (15 pts)
+4. is_palindrome(s) - True if s is a palindrome, ignoring case and any non-letter characters. (25 pts)
+5. flatten(lst) - flatten an arbitrarily nested list, e.g. [1, [2, [3, 4]], 5] -> [1, 2, 3, 4, 5]. (15 pts)
+
+Code quality, docstrings and tests: 10 pts.

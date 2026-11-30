@@ -1,19 +1,74 @@
-# EX2
-## Classroom location
+# Student Attendance and Lecture Summary App
 
-The classroom location follows the lecturer's laptop:
+This Flask application is organized into focused modules:
 
-1. Open `/lecturer` and enter the lecturer key (asked once, then remembered by the browser).
-2. Click **Allow** when the browser asks for location. The page sends the laptop's location to the server and updates it if the laptop moves or gets a more accurate fix.
-3. Students are checked against that location, within `MAX_ALLOWED_RADIUS_METERS` (80 m), allowing for the accuracy of both the phone and the laptop.
+- `app.py` - primary WSGI entry point for Gunicorn or hosting platforms
+- `EX2.py` - backward-compatible entry point for direct `python EX2.py` usage
+- `app_factory.py` - creates and configures the Flask application
+- `config.py` - buildings, email allowlist, API settings, and constants
+- `database.py` - SQLite schema setup and request-local connections
+- `security.py` - QR and student-session token helpers
+- `buildings.py` - selected-building persistence
+- `routes/pages.py` - HTML pages and poll routes
+- `routes/api.py` - QR, building, attendance, and attendance-list JSON APIs
+- `routes/video.py` - video upload and Gemini summary background jobs
+- `routes/homework.py` - homework upload (lecturer), email-code login and AI reviews (students)
+- `homework_files.py` - reads PDF, code/text, Word, notebook and zip homework files
+- `homework_review.py` - builds the review prompt and runs Gemini in the background
+- `static/markdown.js` - safe Markdown rendering for reviews
+- `templates/` - navigable HTML templates for each page
 
-Until the laptop reports a location, the fixed `CLASSROOM_LAT` / `CLASSROOM_LON` in `EX2.py` is used.
-Laptop readings worse than `MAX_LECTURER_ACCURACY_METERS` (300 m, typically IP-based guesses) are ignored.
-Laptops locate themselves through Wi-Fi, so keep Wi-Fi on and enable Windows location services
-(Settings → Privacy & security → Location).
+Run locally with:
 
-### Lecturer key
+```powershell
+python EX2.py
+```
 
-`/lecturer`, the QR code, the attendance list and the location update all require the lecturer key.
-Set it with the `LECTURER_KEY` environment variable (on Render: Dashboard → your service → Environment).
-If it is not set, the default key is `change-me`.
+For a WSGI server, use `app:app`. Set `GEMINI_API_KEY` to enable recorded-lecture summaries.
+
+## Homework reviews (AI feedback)
+
+**Lecturer** (`/lecturer/homework`, linked from `/lecturer`):
+
+1. Log in with `LECTURER_PASSWORD`.
+2. Create an assignment (title, max grade, optional instructions; instructions make reviews more accurate).
+3. Upload all graded homework files at once, plus a grades CSV:
+   - Each file name must contain the student's email, e.g. `dana@gmail.com.pdf` or `dana@gmail.com_hw3.zip`. One file per student.
+   - Supported: PDF, code/text files, Word `.docx`, Jupyter `.ipynb`, and `.zip` projects.
+   - CSV columns: `email`, `grade`, `comment` (comment optional; Hebrew headers `דוא"ל`, `ציון`, `הערה` also work).
+   - The upload report lists files that didn't match a student, students without a file, unreadable files, etc.
+   - Uploading again replaces that student's file/grade and clears their old review. Uploading only a CSV updates grades.
+
+**Student** (`/homework`, linked from `/`):
+
+1. Enter their course email (from `students.csv` or an uploaded homework). There is no verification step.
+2. See their own graded assignments and ask for a detailed review.
+3. Gemini reviews the work and compares it with up to 3 classmates' works that got a **higher** grade.
+   Classmates are anonymized (emails redacted, the model is told never to identify or quote them).
+   The review is saved, so later visits show it instantly. The lecturer can regenerate it.
+
+The student pages only show the logged-in email's homework and reviews; other students' work is only ever sent to Gemini.
+Because login is by email alone, anyone who knows a classmate's email can open that classmate's review.
+
+### Environment variables
+
+| Variable | Purpose |
+| --- | --- |
+| `GEMINI_API_KEY` | Required for reviews (same key as lecture summaries). |
+| `HOMEWORK_REVIEW_MODELS` | Optional comma-separated models tried in order when one is overloaded. Default `gemini-3.6-flash,gemini-3.7-flash,gemini-3.5-flash,gemini-3.5-flash-lite`. |
+| `LECTURER_PASSWORD` | Required; the homework management page refuses all logins without it. |
+| `FLASK_SECRET_KEY` | Long random string that signs login cookies. Without it, logins reset on every restart and break with multiple Gunicorn workers. |
+| `ATTENDANCE_DB_PATH` | SQLite database file path. Set it to a path on a persistent mounted disk in hosted deployments. |
+
+**Storage note:** attendance records, homework files, and reviews are stored in the SQLite database
+(`attendance.db` locally). The included `render.yaml` mounts persistent storage at `/var/data` and sets
+`ATTENDANCE_DB_PATH=/var/data/attendance.db`. This database file and the `attendance` table persist across
+deployments and service restarts while the persistent disk is attached. The app creates and upgrades the
+table automatically whenever it starts. The Render service must use this blueprint or have an equivalent
+persistent disk configuration; Render's free ephemeral filesystem does not provide restart-safe storage.
+
+**Homework persistence:** assignments, uploaded homework files (`content` BLOB), grades, lecturer
+comments, and generated AI reviews are also stored in SQLite on the same persistent disk. The lecturer
+does not need to keep the app open for saved submissions or completed reviews to remain available.
+Students can reopen the app and request their saved homework review independently; completed reviews are
+loaded from the database. Pending reviews are reclaimed and restarted automatically at application startup.
