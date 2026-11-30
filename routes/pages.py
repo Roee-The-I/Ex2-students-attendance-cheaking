@@ -1,11 +1,10 @@
 """Browser pages and poll routes."""
 
-import sqlite3
 from datetime import datetime
 
 from flask import Blueprint, redirect, render_template, request
 
-from database import get_db
+from database import IntegrityError, get_db
 from security import generate_session_token, is_token_valid
 
 
@@ -138,7 +137,7 @@ def poll():
                 )
                 db.commit()
                 return "<h2>תודה! ההצבעה נרשמה</h2><a href='/poll'>חזרה</a>"
-            except sqlite3.IntegrityError:
+            except IntegrityError:
                 return "<h2>כבר הצבעת בסקר הזה</h2><a href='/poll'>חזרה</a>"
 
     options = split_poll_options(active_poll["options"])

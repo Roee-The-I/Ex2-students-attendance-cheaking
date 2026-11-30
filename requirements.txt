@@ -4,3 +4,4 @@ geopy
 gunicorn
 requests
 google-genai
+psycopg[binary]

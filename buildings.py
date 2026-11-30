@@ -30,7 +30,8 @@ def save_selected_buildings(building_ids):
 
     db = get_db()
     db.execute(
-        "INSERT OR REPLACE INTO settings (key, value) VALUES ('selected_buildings', ?)",
+        "INSERT INTO settings (key, value) VALUES ('selected_buildings', ?) "
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
         (json.dumps(ordered),),
     )
     db.commit()

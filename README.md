@@ -6,7 +6,7 @@ This Flask application is organized into focused modules:
 - `EX2.py` - backward-compatible entry point for direct `python EX2.py` usage
 - `app_factory.py` - creates and configures the Flask application
 - `config.py` - buildings, email allowlist, API settings, and constants
-- `database.py` - SQLite schema setup and request-local connections
+- `database.py` - schema setup and connections (PostgreSQL via `DATABASE_URL`, otherwise SQLite)
 - `security.py` - QR and student-session token helpers
 - `buildings.py` - selected-building persistence
 - `routes/pages.py` - HTML pages and poll routes
@@ -58,17 +58,24 @@ Because login is by email alone, anyone who knows a classmate's email can open t
 | `HOMEWORK_REVIEW_MODELS` | Optional comma-separated models tried in order when one is overloaded. Default `gemini-3.6-flash,gemini-3.7-flash,gemini-3.5-flash,gemini-3.5-flash-lite`. |
 | `LECTURER_PASSWORD` | Required; the homework management page refuses all logins without it. |
 | `FLASK_SECRET_KEY` | Long random string that signs login cookies. Without it, logins reset on every restart and break with multiple Gunicorn workers. |
-| `ATTENDANCE_DB_PATH` | SQLite database file path. Set it to a path on a persistent mounted disk in hosted deployments. |
+| `DATABASE_URL` | PostgreSQL connection URL (e.g. from Neon). **Required on Render** so data is never lost; see below. |
+| `ATTENDANCE_DB_PATH` | Local SQLite file path, used only when `DATABASE_URL` is not set (default `attendance.db`). |
 
-**Storage note:** attendance records, homework files, and reviews are stored in the SQLite database
-(`attendance.db` locally). The included `render.yaml` mounts persistent storage at `/var/data` and sets
-`ATTENDANCE_DB_PATH=/var/data/attendance.db`. This database file and the `attendance` table persist across
-deployments and service restarts while the persistent disk is attached. The app creates and upgrades the
-table automatically whenever it starts. The Render service must use this blueprint or have an equivalent
-persistent disk configuration; Render's free ephemeral filesystem does not provide restart-safe storage.
+## Permanent storage
 
-**Homework persistence:** assignments, uploaded homework files (`content` BLOB), grades, lecturer
-comments, and generated AI reviews are also stored in SQLite on the same persistent disk. The lecturer
-does not need to keep the app open for saved submissions or completed reviews to remain available.
-Students can reopen the app and request their saved homework review independently; completed reviews are
-loaded from the database. Pending reviews are reclaimed and restarted automatically at application startup.
+Attendance, polls, building settings, homework files, grades, lecturer comments and AI reviews are all
+stored in one database and loaded from it on every request, so reopening the app always shows them.
+Pending reviews are restarted automatically when the server starts. Nothing is ever deleted
+automatically; only the lecturer's "delete assignment" button (after a confirmation) removes homework.
+
+- **Locally** (no `DATABASE_URL`): a SQLite file, `attendance.db`.
+- **On Render**: Render's free plan erases the server's disk whenever the app sleeps (after ~15 minutes
+  without visitors), restarts or redeploys, which used to wipe the SQLite file. Keep the data in a free
+  hosted PostgreSQL database instead:
+  1. Create a free project at [neon.tech](https://neon.tech) and copy its connection string
+     (`postgresql://...?sslmode=require`).
+  2. In Render, open the service → **Environment** → add `DATABASE_URL` with that string → save
+     (Render redeploys).
+  3. The app creates its tables on startup; the logs no longer show the `DATABASE_URL is not set` warning.
+
+  Don't use Render's own free PostgreSQL: it expires after 30 days.
