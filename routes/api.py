@@ -17,6 +17,7 @@ from config import (
     STUDENT_DIRECTORY,
 )
 from database import get_db
+from routes.pages import poll_summary
 from security import (
     generate_token,
     is_session_token_valid,
@@ -177,6 +178,27 @@ def submit_attendance():
             f"Attendance recorded at {closest_building['name']}! "
             f"({distance_meters:.0f}m away)"
         ),
+    })
+
+
+@api_bp.route("/poll-results")
+def api_poll_results():
+    """Live totals: how many voted, and how many chose each option."""
+    return jsonify(poll_summary(get_db()))
+
+
+@api_bp.route("/poll/end", methods=["POST"])
+def api_end_poll():
+    """Close the active poll so students can no longer vote."""
+    db = get_db()
+    cursor = db.execute("UPDATE polls SET is_active = 0 WHERE is_active = 1")
+    db.commit()
+    ended = cursor.rowcount > 0
+    return jsonify({
+        "success": True,
+        "ended": ended,
+        "message": "הסקר הסתיים." if ended else "אין סקר פעיל.",
+        "poll": poll_summary(db),
     })
 
 

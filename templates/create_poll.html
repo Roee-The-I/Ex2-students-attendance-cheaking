@@ -105,6 +105,76 @@
             color: #555;
         }
         .tips strong { color: #667eea; }
+        .results {
+            margin-top: 28px;
+            padding-top: 22px;
+            border-top: 1px solid #e0e6ff;
+            text-align: center;
+        }
+        .results h2 { margin: 0 0 8px; color: #333; font-size: 22px; }
+        .badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+        .badge.active { background: #e8f8ef; color: #157347; }
+        .badge.ended { background: #fdecea; color: #b42318; }
+        .badge.none { background: #f3f4f6; color: #555; }
+        .total {
+            background: #f8f9ff;
+            border: 1px solid #e0e6ff;
+            border-radius: 16px;
+            padding: 16px;
+            margin: 8px 0 4px;
+        }
+        .total .number {
+            font-size: 40px;
+            font-weight: 800;
+            color: #667eea;
+            line-height: 1;
+        }
+        .poll-question {
+            font-size: 18px;
+            font-weight: 600;
+            color: #2c3e50;
+            margin: 8px 0;
+        }
+        button.show-btn { margin-top: 12px; }
+        button.end-btn { background: #dc3545; margin-top: 10px; }
+        button.end-btn:hover { box-shadow: 0 8px 20px rgba(220, 53, 69, 0.35); }
+        button:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+        .result { margin: 12px 0; text-align: right; }
+        .result-head {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            font-size: 15px;
+            margin-bottom: 6px;
+        }
+        .bar {
+            height: 10px;
+            background: #eef1ff;
+            border-radius: 999px;
+            overflow: hidden;
+        }
+        .bar > span {
+            display: block;
+            height: 100%;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+        }
+        #poll-message { font-weight: 700; min-height: 22px; margin-top: 10px; }
+        .created {
+            background: #e8f8ef;
+            color: #157347;
+            border-radius: 12px;
+            padding: 12px 14px;
+            text-align: center;
+            font-weight: 700;
+            margin-bottom: 16px;
+        }
     </style>
 </head>
 <body>
@@ -112,6 +182,10 @@
         <div class="icon">📊</div>
         <h1>יצירת סקר חדש</h1>
         <p class="subtitle">צור סקר מהיר ומעניין לתלמידים שלך</p>
+
+        {% if created %}
+            <p class="created">הסקר נוצר ופורסם. התוצאות למטה מתעדכנות לבד.</p>
+        {% endif %}
 
         <form method="POST">
             <label>שאלה של הסקר</label>
@@ -125,6 +199,21 @@
             <button type="submit">🚀 צור סקר ופרסם</button>
         </form>
 
+        <section class="results">
+            <h2>תוצאות הסקר</h2>
+            <div id="poll-state" class="badge none">טוען...</div>
+            <div id="poll-question" class="poll-question"></div>
+            <div class="total">
+                <div id="total-votes" class="number">0</div>
+                <div>הצביעו בסך הכול</div>
+            </div>
+            <button type="button" id="show-options" class="show-btn">הצג אפשרויות</button>
+            <div id="option-results" hidden></div>
+            <button type="button" id="end-poll" class="end-btn" hidden>סיים את הסקר</button>
+            <div id="poll-message"></div>
+            <p class="hint">המספרים מתעדכנים לבד כל כמה שניות.</p>
+        </section>
+
         <div class="tips">
             <strong>טיפ:</strong> אחרי יצירת הסקר התלמידים יוכלו לענות עליו מיד דרך הדף שלהם.  
             תוכל ליצור סקר חדש בכל רגע והסקר הקודם ייסגר אוטומטית.
@@ -132,5 +221,111 @@
 
         <a href="/" class="back">← חזרה לדף הבית</a>
     </div>
+    <script id="initial-summary" type="application/json">{{ summary | tojson }}</script>
+    <script>
+        const stateEl = document.getElementById('poll-state');
+        const questionEl = document.getElementById('poll-question');
+        const totalEl = document.getElementById('total-votes');
+        const optionsEl = document.getElementById('option-results');
+        const showBtn = document.getElementById('show-options');
+        const endBtn = document.getElementById('end-poll');
+        const messageEl = document.getElementById('poll-message');
+        let optionsVisible = false;
+        let latest = JSON.parse(document.getElementById('initial-summary').textContent);
+
+        function renderOptions(options) {
+            optionsEl.innerHTML = '';
+            if (!options.length) {
+                const empty = document.createElement('p');
+                empty.className = 'hint';
+                empty.textContent = 'אין אפשרויות להצגה.';
+                optionsEl.appendChild(empty);
+                return;
+            }
+            options.forEach(option => {
+                const row = document.createElement('div');
+                row.className = 'result';
+                const head = document.createElement('div');
+                head.className = 'result-head';
+                const name = document.createElement('strong');
+                name.textContent = option.label;
+                const count = document.createElement('span');
+                count.textContent = option.votes + ' (' + option.percent + '%)';
+                head.appendChild(name);
+                head.appendChild(count);
+                const bar = document.createElement('div');
+                bar.className = 'bar';
+                const fill = document.createElement('span');
+                fill.style.width = Math.max(0, Math.min(100, option.percent)) + '%';
+                bar.appendChild(fill);
+                row.appendChild(head);
+                row.appendChild(bar);
+                optionsEl.appendChild(row);
+            });
+        }
+
+        function render(data) {
+            latest = data;
+            totalEl.textContent = data.total_votes || 0;
+            if (!data.question) {
+                stateEl.textContent = 'אין סקר';
+                stateEl.className = 'badge none';
+                questionEl.textContent = 'עדיין לא נוצר סקר.';
+                showBtn.disabled = true;
+                endBtn.hidden = true;
+                optionsEl.hidden = true;
+                return;
+            }
+            showBtn.disabled = false;
+            questionEl.textContent = data.question;
+            if (data.active) {
+                stateEl.textContent = 'סקר פעיל';
+                stateEl.className = 'badge active';
+                endBtn.hidden = false;
+            } else {
+                stateEl.textContent = 'הסקר הסתיים';
+                stateEl.className = 'badge ended';
+                endBtn.hidden = true;
+            }
+            if (optionsVisible) renderOptions(data.options || []);
+        }
+
+        async function refresh() {
+            try {
+                const response = await fetch('/api/poll-results');
+                render(await response.json());
+            } catch (error) {
+                messageEl.textContent = 'לא ניתן לטעון את התוצאות.';
+                messageEl.style.color = '#b42318';
+            }
+        }
+
+        showBtn.addEventListener('click', () => {
+            optionsVisible = !optionsVisible;
+            optionsEl.hidden = !optionsVisible;
+            showBtn.textContent = optionsVisible ? 'הסתר אפשרויות' : 'הצג אפשרויות';
+            if (optionsVisible && latest) renderOptions(latest.options || []);
+        });
+
+        endBtn.addEventListener('click', async () => {
+            if (!window.confirm('לסיים את הסקר? התלמידים לא יוכלו להצביע יותר.')) return;
+            endBtn.disabled = true;
+            try {
+                const response = await fetch('/api/poll/end', { method: 'POST' });
+                const data = await response.json();
+                messageEl.textContent = data.message || '';
+                messageEl.style.color = data.ended ? '#157347' : '#b45309';
+                if (data.poll) render(data.poll);
+            } catch (error) {
+                messageEl.textContent = 'לא ניתן לסיים את הסקר.';
+                messageEl.style.color = '#b42318';
+            } finally {
+                endBtn.disabled = false;
+            }
+        });
+
+        render(latest);
+        setInterval(refresh, 3000);
+    </script>
 </body>
 </html>
