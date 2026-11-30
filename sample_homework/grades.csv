@@ -5,3 +5,4 @@ noa.mizrahi@example.com,85,sum_digits לא עובד עבור מספרים שלי
 yossi.katz@example.com,72,"fib איטי מאוד (ללא memoization). factorial לא מטפל במספר שלילי. palindrome לא מתעלם מסימני פיסוק."
 maya.peretz@example.com,64,"factorial(0) נכשל (רקורסיה אינסופית). fib איטי. palindrome לא מתעלם מאותיות גדולות. flatten חסר."
 eitan.bar@example.com,45,הפתרונות לא רקורסיביים ושתי שאלות חסרות.
+baselqawasmi189@gmail.com,78,"fib איטי מאוד ללא memoization (לא עובד עבור n=80). is_palindrome לא מתעלם מרווחים וסימני פיסוק. חסרות בדיקות אוטומטיות."
