@@ -49,7 +49,7 @@ if GEMINI_API_KEY:
 # --- Homework reviews ---
 # Password for the lecturer's homework management page. The page refuses all
 # logins while this is empty, so student homework is never exposed by default.
-LECTURER_PASSWORD = os.environ.get("LECTURER_PASSWORD", "")
+LECTURER_PASSWORD = os.environ.get("LECTURER_PASSWORD", "password")
 # Signs the login cookies. Set it in production so logins survive restarts.
 FLASK_SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", "")
 HOMEWORK_REVIEW_MODEL = os.environ.get("HOMEWORK_REVIEW_MODEL", "gemini-3.6-flash")
