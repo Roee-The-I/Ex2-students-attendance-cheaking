@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="he" dir="rtl">
 <head>
@@ -114,33 +113,57 @@
         }
         .back:hover { text-decoration: underline; }
 
-        /* Empty state styles */
+        /* Empty state styles - improved */
         .empty-state {
-            padding: 20px 10px;
+            padding: 30px 15px 20px 15px;
         }
         .empty-icon {
-            font-size: 72px;
-            margin-bottom: 15px;
+            font-size: 90px;
+            margin-bottom: 10px;
+            animation: float 3s ease-in-out infinite;
+        }
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-12px); }
         }
         .empty-title {
-            font-size: 24px;
-            color: #333;
-            margin-bottom: 12px;
+            font-size: 26px;
+            color: #2c3e50;
+            margin: 10px 0 15px 0;
+            font-weight: 700;
         }
         .empty-text {
-            color: #666;
-            font-size: 16px;
-            line-height: 1.6;
-            max-width: 380px;
-            margin: 0 auto 20px auto;
-        }
-        .refresh-hint {
-            background: #f8f9ff;
-            border-radius: 12px;
-            padding: 12px 16px;
-            font-size: 14px;
             color: #555;
-            margin-top: 15px;
+            font-size: 17px;
+            line-height: 1.7;
+            max-width: 400px;
+            margin: 0 auto 25px auto;
+        }
+        .empty-card {
+            background: linear-gradient(135deg, #f8f9ff, #eef1ff);
+            border-radius: 16px;
+            padding: 20px;
+            margin: 15px 0 10px 0;
+            border: 1px solid #e0e6ff;
+        }
+        .empty-card p {
+            margin: 0;
+            font-size: 15px;
+            color: #444;
+        }
+        .refresh-btn {
+            display: inline-block;
+            margin-top: 10px;
+            padding: 12px 24px;
+            background: #667eea;
+            color: white;
+            text-decoration: none;
+            border-radius: 10px;
+            font-weight: 600;
+            transition: background 0.2s;
+        }
+        .refresh-btn:hover {
+            background: #5a6fd8;
         }
     </style>
 </head>
@@ -169,17 +192,19 @@
             </form>
 
         {% else %}
-            <!-- אין סקר פעיל -->
+            <!-- אין סקר פעיל - מצב ידידותי ומעוצב -->
             <div class="empty-state">
-                <div class="empty-icon">😴</div>
-                <div class="empty-title">עדיין אין סקר חדש</div>
+                <div class="empty-icon">☕</div>
+                <div class="empty-title">רגע של הפסקה</div>
                 <p class="empty-text">
-                    המרצה עדיין לא העלה סקר חדש.<br>
-                    ברגע שיהיה סקר פעיל — הוא יופיע כאן ותוכל לענות עליו בקלות.
+                    כרגע אין סקר פעיל.<br>
+                    המרצה עדיין לא העלה סקר חדש לכיתה.
                 </p>
-                <div class="refresh-hint">
-                    💡 אפשר לרענן את הדף מדי פעם כדי לבדוק אם עלה סקר חדש
+                <div class="empty-card">
+                    <p>✨ ברגע שהמרצה ייצור סקר חדש — הוא יופיע כאן מיד<br>
+                    ותוכל לענות עליו בקלות ובמהירות.</p>
                 </div>
+                <a href="" class="refresh-btn" onclick="location.reload(); return false;">רענן את הדף</a>
             </div>
         {% endif %}
 
