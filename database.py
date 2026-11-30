@@ -66,5 +66,49 @@ def init_db():
             UNIQUE(poll_id, email)
         )
     """)
+
+    # --- Homework reviews ---
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS homework_assignments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            max_grade REAL NOT NULL DEFAULT 100,
+            created_at TEXT NOT NULL
+        )
+    """)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS homework_submissions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            assignment_id INTEGER NOT NULL,
+            email TEXT NOT NULL,
+            filename TEXT NOT NULL,
+            content BLOB NOT NULL,
+            grade REAL NOT NULL,
+            teacher_comment TEXT NOT NULL DEFAULT '',
+            uploaded_at TEXT NOT NULL,
+            UNIQUE(assignment_id, email)
+        )
+    """)
+    # status: 'pending' while Gemini runs, then 'done' or 'error'.
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS homework_reviews (
+            assignment_id INTEGER NOT NULL,
+            email TEXT NOT NULL,
+            status TEXT NOT NULL,
+            review TEXT,
+            error TEXT,
+            updated_at REAL NOT NULL,
+            PRIMARY KEY (assignment_id, email)
+        )
+    """)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS login_codes (
+            email TEXT PRIMARY KEY,
+            code_hash TEXT NOT NULL,
+            created_at REAL NOT NULL,
+            attempts INTEGER NOT NULL DEFAULT 0
+        )
+    """)
     db.commit()
     db.close()

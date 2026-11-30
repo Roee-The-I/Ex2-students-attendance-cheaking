@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ניהול עבודות בית</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: #f4f4f9; margin: 0; padding: 20px; }
+        .container { max-width: 1000px; margin: 20px auto; }
+        .card { background: white; padding: 22px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.08); margin-bottom: 16px; }
+        h2, h3 { margin-top: 0; }
+        input, textarea, button { padding: 10px; margin: 5px 0; border-radius: 8px; font-size: 15px; font-family: inherit; }
+        input[type=text], input[type=password], input[type=number], textarea { width: 100%; border: 1px solid #ccc; background: white; color: #111; }
+        button { background: #007bff; color: white; border: none; font-weight: bold; cursor: pointer; }
+        button:disabled { background: #aaa; cursor: not-allowed; }
+        button.small { padding: 6px 10px; font-size: 13px; margin: 2px; }
+        button.danger { background: #dc3545; }
+        button.secondary { background: white; color: #007bff; border: 1px solid #007bff; }
+        .row { display: flex; gap: 10px; flex-wrap: wrap; }
+        .row > * { flex: 1; min-width: 180px; }
+        .muted { color: #666; font-size: 13px; }
+        .msg { min-height: 18px; font-weight: bold; margin-top: 6px; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th, td { border-bottom: 1px solid #e5e7eb; padding: 8px 6px; text-align: right; vertical-align: top; }
+        th { background: #f1f5f9; }
+        .assignment { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px; border: 1px solid #e5e7eb; border-radius: 8px; margin: 8px 0; }
+        .assignment.active { border-color: #007bff; background: #f0f7ff; }
+        .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: bold; }
+        .badge.done { background: #dcfce7; color: #166534; }
+        .badge.pending { background: #fef9c3; color: #854d0e; }
+        .badge.error { background: #fee2e2; color: #991b1b; }
+        .badge.none { background: #f1f5f9; color: #475569; }
+        .report div { margin: 4px 0; }
+        .report .bad { color: #b91c1c; }
+        .report .warn { color: #b45309; }
+        .report .good { color: #15803d; }
+        .review { line-height: 1.7; }
+        .review pre { background: #1e293b; color: #e2e8f0; padding: 12px; border-radius: 8px; overflow-x: auto; text-align: left; }
+        .review code { background: #eef2f7; padding: 1px 4px; border-radius: 4px; }
+        .review pre code { background: none; }
+        .hidden { display: none; }
+        .back-link { color: #007bff; text-decoration: none; font-weight: bold; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <a href="/lecturer" class="back-link">→ חזרה לדף המרצה</a>
+
+    <div id="login" class="card hidden" style="max-width:420px; margin:30px auto; text-align:center">
+        <h2>🔒 ניהול עבודות בית</h2>
+        <div id="not-configured" class="msg hidden" style="color:#b45309">
+            לא הוגדרה סיסמת מרצה בשרת (משתנה הסביבה LECTURER_PASSWORD).
+        </div>
+        <input type="password" id="password" placeholder="סיסמת מרצה">
+        <button style="width:100%" onclick="login()">כניסה</button>
+        <div id="login-msg" class="msg" style="color:red"></div>
+    </div>
+
+    <div id="main" class="hidden">
+        <div class="card">
+            <div class="row" style="align-items:center">
+                <h2 style="margin:0">📚 ניהול עבודות בית ומשוב AI</h2>
+                <div style="flex:0"><button class="small secondary" onclick="logout()">התנתקות</button></div>
+            </div>
+            <p class="muted">צרו מטלה, העלו את כל העבודות הבדוקות וקובץ ציונים. כל סטודנט יוכל לבקש משוב AI על העבודה שלו בכתובת <span dir="ltr">/homework</span>, כולל השוואה (אנונימית) לעבודות שקיבלו ציון גבוה יותר.</p>
+        </div>
+
+        <div class="card">
+            <h3>➕ מטלה חדשה</h3>
+            <div class="row">
+                <input type="text" id="new-title" placeholder="שם המטלה, למשל: תרגיל 3 - רקורסיה">
+                <input type="number" id="new-max" value="100" min="1" style="max-width:160px" title="ציון מקסימלי">
+            </div>
+            <textarea id="new-description" rows="3" placeholder="הנחיות המטלה / דגשים לבדיקה (אופציונלי, עוזר ל-AI לתת משוב מדויק יותר)"></textarea>
+            <button onclick="createAssignment()">יצירת מטלה</button>
+            <div id="create-msg" class="msg"></div>
+        </div>
+
+        <div class="card">
+            <h3>מטלות</h3>
+            <div id="assignments" class="muted">טוען...</div>
+        </div>
+
+        <div id="assignment-panel" class="hidden">
+            <div class="card">
+                <h3 id="panel-title"></h3>
+                <p class="muted">
+                    <strong>קבצי עבודות:</strong> שם כל קובץ חייב לכלול את המייל של הסטודנט, למשל
+                    <span dir="ltr">dana@gmail.com.pdf</span> או <span dir="ltr">dana@gmail.com_hw3.zip</span>.
+                    נתמכים: PDF, קבצי קוד/טקסט, Word (docx), מחברות Jupyter ו-ZIP של פרויקט. קובץ אחד לכל סטודנט.<br>
+                    <strong>קובץ ציונים (CSV):</strong> עמודות <span dir="ltr">email, grade, comment</span> (ההערה אופציונלית).
+                    העלאה חוזרת מעדכנת עבודות וציונים קיימים. אפשר להעלות רק CSV כדי לעדכן ציונים.
+                </p>
+                <div class="row">
+                    <label>עבודות:<br><input type="file" id="files" multiple accept=".pdf,.zip,.docx,.ipynb,.txt,.md,.py,.java,.c,.cpp,.h,.cs,.js,.ts,.html,.css,.sql,.json"></label>
+                    <label>קובץ ציונים:<br><input type="file" id="grades" accept=".csv,text/csv"></label>
+                </div>
+                <button id="upload-btn" onclick="upload()">⬆️ העלאה</button>
+                <div id="upload-msg" class="msg"></div>
+                <div id="report" class="report"></div>
+            </div>
+
+            <div class="card">
+                <h3>הגשות</h3>
+                <div id="submissions" class="muted"></div>
+            </div>
+
+            <div id="review-card" class="card hidden">
+                <div class="row" style="align-items:center">
+                    <h3 style="margin:0">משוב עבור <span id="review-email" dir="ltr"></span></h3>
+                    <div style="flex:0"><button class="small secondary" onclick="$('review-card').classList.add('hidden')">סגירה</button></div>
+                </div>
+                <div id="review-body" class="review"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='markdown.js') }}"></script>
+<script>
+    const $ = id => document.getElementById(id);
+    let currentAssignment = null;
+    let submissionsTimer = null;
+    const STATUS_LABELS = { done: 'נוצר', pending: 'בתהליך', error: 'נכשל', none: 'טרם נוצר' };
+
+    async function api(path, options = {}) {
+        if (options.body && !(options.body instanceof FormData) && typeof options.body !== 'string') {
+            options.headers = { 'Content-Type': 'application/json' };
+            options.body = JSON.stringify(options.body);
+        }
+        const response = await fetch(path, options);
+        let data = {};
+        try { data = await response.json(); } catch (e) {}
+        if (response.status === 401 && path !== '/api/homework/lecturer/login') showLogin();
+        return { ok: response.ok, status: response.status, data };
+    }
+
+    function setMsg(id, text, color) { $(id).innerText = text || ''; $(id).style.color = color || '#333'; }
+    function showLogin() { $('main').classList.add('hidden'); $('login').classList.remove('hidden'); }
+    function showMain() { $('login').classList.add('hidden'); $('main').classList.remove('hidden'); loadAssignments(); }
+
+    async function init() {
+        const { data } = await api('/api/homework/lecturer/session');
+        $('not-configured').classList.toggle('hidden', data.configured !== false);
+        if (data.logged_in) showMain(); else showLogin();
+    }
+
+    async function login() {
+        setMsg('login-msg', '');
+        const { ok, data } = await api('/api/homework/lecturer/login', { method: 'POST', body: { password: $('password').value } });
+        if (!ok) { setMsg('login-msg', data.message || 'שגיאה', 'red'); return; }
+        $('password').value = '';
+        showMain();
+    }
+
+    async function logout() {
+        await api('/api/homework/lecturer/logout', { method: 'POST' });
+        showLogin();
+    }
+
+    async function createAssignment() {
+        const { ok, data } = await api('/api/homework/lecturer/assignments', {
+            method: 'POST',
+            body: { title: $('new-title').value, max_grade: $('new-max').value, description: $('new-description').value }
+        });
+        if (!ok) { setMsg('create-msg', data.message, 'red'); return; }
+        $('new-title').value = ''; $('new-description').value = '';
+        setMsg('create-msg', 'המטלה נוצרה.', 'green');
+        await loadAssignments();
+        selectAssignment(data.id);
+    }
+
+    let assignmentsCache = [];
+    async function loadAssignments() {
+        const { ok, data } = await api('/api/homework/lecturer/assignments');
+        if (!ok) return;
+        assignmentsCache = data;
+        const list = $('assignments');
+        list.innerHTML = data.length ? '' : 'אין מטלות עדיין.';
+        data.forEach(assignment => {
+            const row = document.createElement('div');
+            row.className = 'assignment' + (assignment.id === currentAssignment ? ' active' : '');
+            row.innerHTML = `<div><strong dir="auto"></strong><div class="muted"></div></div>
+                <div style="white-space:nowrap"><button class="small">פתיחה</button><button class="small danger">מחיקה</button></div>`;
+            row.querySelector('strong').innerText = assignment.title;
+            row.querySelector('.muted').innerText =
+                `ציון מקסימלי ${assignment.max_grade} · ${assignment.submissions} הגשות · ${assignment.reviews} משובים נוצרו`;
+            const [openButton, deleteButton] = row.querySelectorAll('button');
+            openButton.onclick = () => selectAssignment(assignment.id);
+            deleteButton.onclick = () => deleteAssignment(assignment);
+            list.appendChild(row);
+        });
+    }
+
+    async function deleteAssignment(assignment) {
+        if (!confirm(`למחוק את "${assignment.title}" כולל כל ההגשות והמשובים? לא ניתן לבטל.`)) return;
+        await api(`/api/homework/lecturer/assignments/${assignment.id}`, { method: 'DELETE' });
+        if (currentAssignment === assignment.id) { currentAssignment = null; $('assignment-panel').classList.add('hidden'); }
+        loadAssignments();
+    }
+
+    function selectAssignment(id) {
+        currentAssignment = id;
+        const assignment = assignmentsCache.find(a => a.id === id);
+        $('panel-title').innerText = assignment ? assignment.title : '';
+        $('report').innerHTML = ''; setMsg('upload-msg', '');
+        $('review-card').classList.add('hidden');
+        $('assignment-panel').classList.remove('hidden');
+        loadAssignments();
+        loadSubmissions();
+        $('assignment-panel').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    async function upload() {
+        if (!$('grades').files.length) { setMsg('upload-msg', 'יש לבחור קובץ ציונים (CSV).', 'red'); return; }
+        const form = new FormData();
+        for (const file of $('files').files) form.append('files', file);
+        form.append('grades', $('grades').files[0]);
+        $('upload-btn').disabled = true;
+        setMsg('upload-msg', 'מעלה ומעבד קבצים...', '#555');
+        const { ok, status, data } = await api(`/api/homework/lecturer/assignments/${currentAssignment}/upload`, { method: 'POST', body: form });
+        $('upload-btn').disabled = false;
+        if (!ok) {
+            setMsg('upload-msg', status === 413 ? 'הקבצים גדולים מדי להעלאה אחת. העלו בכמה חלקים.' : (data.message || 'שגיאה בהעלאה.'), 'red');
+            return;
+        }
+        setMsg('upload-msg', 'ההעלאה הושלמה.', 'green');
+        $('files').value = ''; $('grades').value = '';
+        showReport(data.report);
+        loadSubmissions(); loadAssignments();
+    }
+
+    function showReport(report) {
+        const lines = [
+            ['good', 'יובאו', report.imported],
+            ['good', 'ציון עודכן (ללא קובץ חדש)', report.grades_updated],
+            ['bad', 'קבצים שלא זוהה בהם מייל', report.unmatched_files],
+            ['bad', 'קבצים ללא שורה בקובץ הציונים', report.missing_grade],
+            ['bad', 'קבצים שלא ניתן לקרוא', report.unreadable],
+            ['bad', 'כפילויות (נלקח הקובץ הראשון)', report.duplicates],
+            ['warn', 'בקובץ הציונים אך ללא עבודה', report.missing_file],
+            ['warn', 'לא ברשימת הסטודנטים של הקורס (יובאו בכל זאת)', report.not_in_class_list],
+            ['bad', 'בעיות בקובץ הציונים', report.csv_problems],
+        ];
+        const box = $('report');
+        box.innerHTML = '';
+        lines.forEach(([cls, label, items]) => {
+            if (!items || !items.length) return;
+            const line = document.createElement('div');
+            line.className = cls;
+            line.innerText = `${label} (${items.length}): ${items.join(', ')}`;
+            box.appendChild(line);
+        });
+    }
+
+    async function loadSubmissions() {
+        clearTimeout(submissionsTimer);
+        if (!currentAssignment) return;
+        const id = currentAssignment;
+        const { ok, data } = await api(`/api/homework/lecturer/assignments/${id}/submissions`);
+        if (!ok || id !== currentAssignment) return;
+        const box = $('submissions');
+        if (!data.length) { box.innerText = 'עדיין לא הועלו הגשות.'; return; }
+        const table = document.createElement('table');
+        table.innerHTML = '<thead><tr><th>סטודנט</th><th>קובץ</th><th>ציון</th><th>הערת מרצה</th><th>משוב AI</th><th></th></tr></thead><tbody></tbody>';
+        data.forEach(sub => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = '<td dir="ltr"></td><td dir="auto"></td><td></td><td dir="auto"></td><td></td><td style="white-space:nowrap"></td>';
+            const cells = tr.children;
+            cells[0].innerText = sub.email;
+            cells[1].innerText = `${sub.filename} (${Math.ceil(sub.size / 1024)}KB)`;
+            cells[2].innerText = sub.grade;
+            cells[3].innerText = sub.comment || '';
+            const badge = document.createElement('span');
+            badge.className = 'badge ' + sub.review_status;
+            badge.innerText = STATUS_LABELS[sub.review_status] || sub.review_status;
+            if (sub.review_error) badge.title = sub.review_error;
+            cells[4].appendChild(badge);
+            if (sub.review_status === 'done') {
+                const view = document.createElement('button');
+                view.className = 'small'; view.innerText = 'צפייה';
+                view.onclick = () => viewReview(sub.email);
+                cells[5].appendChild(view);
+            }
+            if (sub.review_status !== 'pending') {
+                const regen = document.createElement('button');
+                regen.className = 'small secondary';
+                regen.innerText = sub.review_status === 'none' ? 'יצירה' : 'יצירה מחדש';
+                regen.onclick = () => regenerate(sub.email);
+                cells[5].appendChild(regen);
+            }
+            table.querySelector('tbody').appendChild(tr);
+        });
+        box.innerHTML = '';
+        box.appendChild(table);
+        if (data.some(sub => sub.review_status === 'pending')) submissionsTimer = setTimeout(loadSubmissions, 5000);
+    }
+
+    async function viewReview(email) {
+        const { data } = await api(`/api/homework/lecturer/assignments/${currentAssignment}/reviews/${encodeURIComponent(email)}`);
+        $('review-email').innerText = email;
+        $('review-body').innerHTML = data.review ? renderMarkdown(data.review) : (data.error || 'אין משוב.');
+        $('review-card').classList.remove('hidden');
+        $('review-card').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    async function regenerate(email) {
+        await api(`/api/homework/lecturer/assignments/${currentAssignment}/reviews/${encodeURIComponent(email)}/regenerate`, { method: 'POST' });
+        loadSubmissions();
+    }
+
+    $('password').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
+    init();
+</script>
+</body>
+</html>

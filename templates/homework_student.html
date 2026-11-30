@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>משוב על עבודות בית</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: #eef2f3; margin: 0; padding: 20px; }
+        .container { max-width: 760px; margin: 20px auto; }
+        .card { background: white; padding: 24px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.08); margin-bottom: 16px; }
+        h2 { margin-top: 0; text-align: center; }
+        input, button { width: 100%; padding: 12px; margin: 6px 0; border-radius: 8px; font-size: 16px; }
+        input { border: 1px solid #ccc; background: white; color: #111; }
+        button { background: #007bff; color: white; border: none; font-weight: bold; cursor: pointer; }
+        button:disabled { background: #aaa; cursor: not-allowed; }
+        button.secondary { background: white; color: #007bff; border: 1px solid #007bff; }
+        .link-btn { background: none; color: #007bff; border: none; width: auto; padding: 4px; font-size: 14px; text-decoration: underline; }
+        .msg { min-height: 20px; margin-top: 8px; font-weight: bold; }
+        .top-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .grade { font-size: 22px; font-weight: bold; color: #0056b3; }
+        .comment { background: #f8fafc; border-right: 4px solid #007bff; padding: 10px 12px; border-radius: 6px; margin: 10px 0; white-space: pre-wrap; }
+        .muted { color: #666; font-size: 14px; }
+        .review { margin-top: 14px; line-height: 1.7; border-top: 1px solid #eee; padding-top: 10px; }
+        .review pre { background: #1e293b; color: #e2e8f0; padding: 12px; border-radius: 8px; overflow-x: auto; text-align: left; }
+        .review code { background: #eef2f7; padding: 1px 4px; border-radius: 4px; font-size: 14px; }
+        .review pre code { background: none; padding: 0; }
+        .review h2, .review h3 { text-align: right; margin: 18px 0 6px; color: #0f3d75; }
+        .spinner { display: inline-block; width: 16px; height: 16px; border: 3px solid #cfe2ff; border-top-color: #007bff; border-radius: 50%; animation: spin 1s linear infinite; vertical-align: middle; margin-left: 6px; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div id="login-email" class="card hidden">
+        <h2>📚 משוב על עבודות בית</h2>
+        <p class="muted" style="text-align:center">הזינו את כתובת המייל הרשומה בקורס ונשלח אליכם קוד כניסה.</p>
+        <input type="email" id="email" placeholder="your.email@example.com" autocomplete="email">
+        <button id="send-code-btn" onclick="requestCode()">שלחו לי קוד</button>
+        <div id="email-msg" class="msg"></div>
+    </div>
+
+    <div id="login-code" class="card hidden">
+        <h2>הזנת קוד</h2>
+        <p class="muted" style="text-align:center">הקוד נשלח אל <span id="code-email" dir="ltr"></span></p>
+        <input type="text" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" dir="ltr" style="text-align:center; letter-spacing:6px">
+        <button id="verify-btn" onclick="verifyCode()">התחברות</button>
+        <button class="link-btn" onclick="showEmailStep()">החלפת כתובת / שליחת קוד חדש</button>
+        <div id="code-msg" class="msg"></div>
+    </div>
+
+    <div id="main" class="hidden">
+        <div class="card top-bar">
+            <div><strong>📚 העבודות שלי</strong><div class="muted" dir="ltr" id="me-email"></div></div>
+            <button class="link-btn" onclick="logout()">התנתקות</button>
+        </div>
+        <div id="assignments"></div>
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='markdown.js') }}"></script>
+<script>
+    const $ = id => document.getElementById(id);
+    const pollers = {};
+
+    function show(section) {
+        ['login-email', 'login-code', 'main'].forEach(id => $(id).classList.toggle('hidden', id !== section));
+    }
+    function setMsg(id, text, color) { $(id).innerText = text || ''; $(id).style.color = color || '#333'; }
+
+    async function api(path, options = {}) {
+        if (options.body && typeof options.body !== 'string') {
+            options.headers = { 'Content-Type': 'application/json' };
+            options.body = JSON.stringify(options.body);
+        }
+        const response = await fetch(path, options);
+        let data = {};
+        try { data = await response.json(); } catch (e) {}
+        if (response.status === 401 && path !== '/api/homework/login/verify') { show('login-email'); }
+        return { ok: response.ok, status: response.status, data };
+    }
+
+    function showEmailStep() { setMsg('email-msg', ''); show('login-email'); }
+
+    async function requestCode() {
+        const email = $('email').value.trim();
+        if (!email) { setMsg('email-msg', 'נא להזין כתובת מייל.', 'red'); return; }
+        $('send-code-btn').disabled = true;
+        setMsg('email-msg', 'שולח...', '#555');
+        const { ok, data } = await api('/api/homework/login/request-code', { method: 'POST', body: { email } });
+        $('send-code-btn').disabled = false;
+        if (!ok) { setMsg('email-msg', data.message || 'שגיאה.', 'red'); return; }
+        $('code-email').innerText = email;
+        $('code').value = '';
+        setMsg('code-msg', data.message, 'green');
+        show('login-code');
+        $('code').focus();
+    }
+
+    async function verifyCode() {
+        $('verify-btn').disabled = true;
+        const { ok, data } = await api('/api/homework/login/verify', {
+            method: 'POST', body: { email: $('email').value.trim(), code: $('code').value }
+        });
+        $('verify-btn').disabled = false;
+        if (!ok) { setMsg('code-msg', data.message || 'שגיאה.', 'red'); return; }
+        loadMe();
+    }
+
+    async function logout() {
+        await api('/api/homework/logout', { method: 'POST' });
+        Object.values(pollers).forEach(clearTimeout);
+        showEmailStep();
+    }
+
+    async function loadMe() {
+        const { ok, data } = await api('/api/homework/me');
+        if (!ok) { show('login-email'); return; }
+        $('me-email').innerText = data.email;
+        const container = $('assignments');
+        container.innerHTML = '';
+        if (!data.assignments.length) {
+            container.innerHTML = '<div class="card muted" style="text-align:center">עדיין לא הועלו עבודות בדוקות עבורך.</div>';
+        }
+        data.assignments.forEach(assignment => container.appendChild(assignmentCard(assignment)));
+        show('main');
+    }
+
+    function assignmentCard(assignment) {
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.innerHTML = `
+            <div class="top-bar">
+                <h3 style="margin:0" dir="auto"></h3>
+                <div class="grade" dir="ltr"></div>
+            </div>
+            <div class="muted file" dir="auto"></div>
+            <div class="comment hidden" dir="auto"></div>
+            <button class="review-btn"></button>
+            <div class="msg status"></div>
+            <div class="review hidden"></div>`;
+        card.querySelector('h3').innerText = assignment.title;
+        card.querySelector('.grade').innerText = `${assignment.grade} / ${assignment.max_grade}`;
+        card.querySelector('.file').innerText = 'קובץ: ' + assignment.filename;
+        if (assignment.comment) {
+            const comment = card.querySelector('.comment');
+            comment.innerText = 'הערת המרצה: ' + assignment.comment;
+            comment.classList.remove('hidden');
+        }
+        const button = card.querySelector('.review-btn');
+        button.innerText = assignment.review_status === 'done' ? '📖 הצגת המשוב' : '✨ קבלת משוב מפורט';
+        button.onclick = () => requestReview(assignment.id, card, assignment.review_status === 'done' ? 'GET' : 'POST');
+        if (assignment.review_status === 'pending') requestReview(assignment.id, card, 'GET');
+        return card;
+    }
+
+    async function requestReview(assignmentId, card, method) {
+        const button = card.querySelector('.review-btn');
+        const status = card.querySelector('.status');
+        const reviewBox = card.querySelector('.review');
+        clearTimeout(pollers[assignmentId]);
+        button.disabled = true;
+
+        const { ok, data } = await api(`/api/homework/assignments/${assignmentId}/review`, { method });
+        if (!ok) {
+            button.disabled = false;
+            status.innerText = data.message || 'שגיאה.'; status.style.color = 'red';
+            return;
+        }
+        if (data.status === 'done') {
+            status.innerText = '';
+            reviewBox.innerHTML = renderMarkdown(data.review);
+            reviewBox.classList.remove('hidden');
+            button.classList.add('hidden');
+        } else if (data.status === 'pending') {
+            status.innerHTML = '<span class="spinner"></span> המשוב נכתב עכשיו, השוואה לעבודות שקיבלו ציון גבוה יותר... (בערך דקה)';
+            status.style.color = '#555';
+            pollers[assignmentId] = setTimeout(() => requestReview(assignmentId, card, 'GET'), 4000);
+        } else {
+            button.disabled = false;
+            button.innerText = data.status === 'error' ? '🔁 נסו שוב' : '✨ קבלת משוב מפורט';
+            button.onclick = () => requestReview(assignmentId, card, 'POST');
+            status.innerText = data.message || ''; status.style.color = 'red';
+        }
+    }
+
+    $('email').addEventListener('keydown', e => { if (e.key === 'Enter') requestCode(); });
+    $('code').addEventListener('keydown', e => { if (e.key === 'Enter') verifyCode(); });
+    loadMe();
+</script>
+</body>
+</html>

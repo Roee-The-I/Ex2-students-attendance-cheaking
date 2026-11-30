@@ -46,6 +46,32 @@ if GEMINI_API_KEY:
         GEMINI_CLIENT = None
 
 
+# --- Homework reviews ---
+# Password for the lecturer's homework management page. The page refuses all
+# logins while this is empty, so student homework is never exposed by default.
+LECTURER_PASSWORD = os.environ.get("LECTURER_PASSWORD", "")
+# Signs the login cookies. Set it in production so logins survive restarts.
+FLASK_SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", "")
+HOMEWORK_REVIEW_MODEL = os.environ.get("HOMEWORK_REVIEW_MODEL", "gemini-3.6-flash")
+HOMEWORK_COMPARISON_COUNT = 3              # higher-graded works shown to the LLM
+HOMEWORK_MAX_FILE_BYTES = 25 * 1024 * 1024 # per uploaded homework file
+LOGIN_CODE_TTL_SECONDS = 10 * 60
+LOGIN_CODE_MAX_ATTEMPTS = 5
+LOGIN_CODE_RESEND_SECONDS = 60
+
+# Email for student login codes. Brevo's HTTPS API is used when BREVO_API_KEY is
+# set (works on Render's free tier, which blocks SMTP ports). Otherwise SMTP is
+# used when SMTP_USER/SMTP_PASSWORD are set (e.g. Gmail with an App Password).
+# With neither, codes are printed to the server log.
+BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "")
+SMTP_HOST = os.environ.get("SMTP_HOST", "smtp.gmail.com")
+SMTP_PORT = int(os.environ.get("SMTP_PORT", "587"))
+SMTP_USER = os.environ.get("SMTP_USER", "")
+SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
+MAIL_FROM_ADDRESS = os.environ.get("MAIL_FROM_ADDRESS", SMTP_USER)
+MAIL_FROM_NAME = os.environ.get("MAIL_FROM_NAME", "Class Attendance App")
+
+
 def load_allowed_emails():
     """Load the class email allowlist from the first available CSV file."""
     allowed = set()
