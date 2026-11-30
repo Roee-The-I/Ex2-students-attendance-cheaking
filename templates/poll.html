@@ -1,0 +1,30 @@
+
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>סקר</title>
+    <style>
+        body { font-family: Arial; background:#eef2f3; padding:20px; }
+        .box { background:white; padding:25px; border-radius:10px; max-width:500px; margin:auto; }
+        button { background:#007bff; color:white; border:none; padding:10px 20px; border-radius:6px; }
+        label { display:block; margin:8px 0; }
+    </style>
+</head>
+<body>
+    <div class="box">
+        <h2>{{ question }}</h2>
+        <form method="POST">
+            <label>אימייל:</label>
+            <input type="email" name="email" required style="width:100%; padding:8px;">
+            {% for opt in options %}
+                <label><input type="radio" name="choice" value="{{ opt }}" required> {{ opt }}</label>
+            {% endfor %}
+            <br><br>
+            <button type="submit">שלח תשובה</button>
+        </form>
+        <p><a href="/">חזרה לדף הבית</a></p>
+    </div>
+</body>
+</html>

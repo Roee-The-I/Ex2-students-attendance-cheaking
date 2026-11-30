@@ -1,0 +1,29 @@
+
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>יצירת סקר</title>
+    <style>
+        body { font-family: Arial; background:#f4f4f9; padding:20px; }
+        .box { background:white; padding:25px; border-radius:10px; max-width:500px; margin:auto; }
+        input, textarea, button { width:100%; padding:10px; margin:8px 0; box-sizing:border-box; }
+        button { background:#007bff; color:white; border:none; border-radius:6px; font-weight:bold; }
+    </style>
+</head>
+<body>
+    <div class="box">
+        <h2>יצירת סקר חדש</h2>
+        <form method="POST">
+            <label>שאלה:</label>
+            <input type="text" name="question" required placeholder="מה דעתכם על...">
+            <label>אפשרויות (מופרדות בפסיק):</label>
+            <textarea name="options" required placeholder="אפשרות 1, אפשרות 2, אפשרות 3"></textarea>
+            <button type="submit">צור סקר</button>
+        </form>
+        <p><a href="/">חזרה לדף הבית</a></p>
+        
+    </div>
+</body>
+</html>

@@ -1,0 +1,70 @@
+"""SQLite connection setup and schema initialization."""
+
+import sqlite3
+
+from flask import g
+
+from config import DB_PATH
+
+
+def get_db():
+    """Return the request-local SQLite connection."""
+    if "db" not in g:
+        g.db = sqlite3.connect(DB_PATH)
+        g.db.row_factory = sqlite3.Row
+    return g.db
+
+
+def close_db(exception=None):
+    """Close the request-local SQLite connection."""
+    db = g.pop("db", None)
+    if db is not None:
+        db.close()
+
+
+def init_db():
+    """Create required tables and upgrade the attendance table safely."""
+    db = sqlite3.connect(DB_PATH)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS attendance (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email TEXT NOT NULL,
+            timestamp TEXT NOT NULL,
+            date TEXT NOT NULL,
+            distance REAL,
+            building TEXT
+        )
+    """)
+
+    # Keep existing databases compatible when the building column is missing.
+    columns = [row[1] for row in db.execute("PRAGMA table_info(attendance)").fetchall()]
+    if "building" not in columns:
+        db.execute("ALTER TABLE attendance ADD COLUMN building TEXT")
+
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        )
+    """)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS polls (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            question TEXT NOT NULL,
+            options TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            is_active INTEGER DEFAULT 1
+        )
+    """)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS poll_votes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            poll_id INTEGER NOT NULL,
+            email TEXT NOT NULL,
+            choice TEXT NOT NULL,
+            voted_at TEXT NOT NULL,
+            UNIQUE(poll_id, email)
+        )
+    """)
+    db.commit()
+    db.close()

@@ -1,0 +1,50 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Lecturer - Attendance</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body { font-family: Arial, sans-serif; text-align: center; margin: 20px; background: #f4f4f9; }
+        .card { background: white; padding: 20px; display: inline-block; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        img { width: 280px; height: 280px; }
+        table { margin: 20px auto; border-collapse: collapse; width: 90%; max-width: 600px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background: #007bff; color: white; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h2>Scan QR to Mark Attendance</h2>
+        <p>Updates every 5 seconds</p>
+        <img id="qr-img" src="" alt="QR Code">
+    </div>
+    <h3>Today's Attendance</h3>
+    <table id="att-table">
+        <thead><tr><th>Email</th><th>Building</th><th>Time</th><th>Distance (m)</th></tr></thead>
+        <tbody></tbody>
+    </table>
+    <script>
+        function refreshQR() {
+            fetch('/api/qr-code')
+                .then(res => res.json())
+                .then(data => { document.getElementById('qr-img').src = data.qr_image; });
+        }
+        function loadAttendance() {
+            fetch('/api/attendance-list')
+                .then(res => res.json())
+                .then(data => {
+                    const tbody = document.querySelector('#att-table tbody');
+                    tbody.innerHTML = '';
+                    data.forEach(r => {
+                        tbody.innerHTML += `<tr><td>${r.email}</td><td>${r.building}</td><td>${r.time}</td><td>${r.distance}</td></tr>`;
+                    });
+                });
+        }
+        refreshQR();
+        loadAttendance();
+        setInterval(refreshQR, 5000);
+        setInterval(loadAttendance, 5000);
+    </script>
+</body>
+</html>
