@@ -136,12 +136,13 @@ def lecturer_assignments():
             return _error("יש להזין שם מטלה (עד 200 תווים).", 400)
         if max_grade <= 0 or len(description) > 20000:
             return _error("ציון מקסימלי או תיאור לא תקינים.", 400)
-        cursor = db.execute(
-            "INSERT INTO homework_assignments (title, description, max_grade, created_at) VALUES (?, ?, ?, ?)",
+        new_id = db.execute(
+            "INSERT INTO homework_assignments (title, description, max_grade, created_at) "
+            "VALUES (?, ?, ?, ?) RETURNING id",
             (title, description, max_grade, _now_text()),
-        )
+        ).fetchone()["id"]
         db.commit()
-        return jsonify({"success": True, "id": cursor.lastrowid})
+        return jsonify({"success": True, "id": new_id})
 
     rows = db.execute("""
         SELECT a.id, a.title, a.description, a.max_grade, a.created_at,

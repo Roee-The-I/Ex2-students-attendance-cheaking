@@ -7,18 +7,17 @@ homework_reviews table so every server worker sees the same state.
 """
 
 import io
-import sqlite3
 import threading
 import time
 import traceback
 
 from config import (
-    DB_PATH,
     GEMINI_CLIENT,
     HOMEWORK_COMPARISON_COUNT,
     HOMEWORK_REVIEW_MODELS,
     HOMEWORK_REVIEW_TIMEOUT_SECONDS,
 )
+from database import connect
 from homework_files import extract_homework, redact_emails
 
 # A 'pending' review older than this is treated as dead (e.g. the server restarted).
@@ -97,8 +96,8 @@ def start_review(db, assignment_id, email, force=False):
         )
     else:
         cursor = db.execute(
-            "INSERT OR IGNORE INTO homework_reviews (assignment_id, email, status, updated_at) "
-            "VALUES (?, ?, 'pending', ?)",
+            "INSERT INTO homework_reviews (assignment_id, email, status, updated_at) "
+            "VALUES (?, ?, 'pending', ?) ON CONFLICT DO NOTHING",
             (assignment_id, email, now),
         )
     db.commit()
@@ -111,8 +110,7 @@ def start_review(db, assignment_id, email, force=False):
 
 
 def _run_review(assignment_id, email, claim_time):
-    conn = sqlite3.connect(DB_PATH, timeout=30)
-    conn.row_factory = sqlite3.Row
+    conn = connect()
     uploaded_files = []
     try:
         if GEMINI_CLIENT is None:

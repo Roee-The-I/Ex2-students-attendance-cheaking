@@ -1,34 +1,111 @@
-"""SQLite connection setup and schema initialization."""
+"""Database connections and schema initialization.
+
+Two backends share the same SQL:
+- PostgreSQL when DATABASE_URL is set (hosted deployments). The data lives
+  outside the web server, so restarts, sleeps and redeploys never erase it.
+- SQLite at DB_PATH otherwise (local development).
+
+Queries use SQLite-style "?" placeholders; the PostgreSQL wrapper converts them.
+"""
 
 import os
 import sqlite3
 
 from flask import g
 
-from config import DB_PATH, STUDENT_DIRECTORY
+from config import DATABASE_URL, DB_PATH, STUDENT_DIRECTORY
+
+USING_POSTGRES = bool(DATABASE_URL)
+
+if USING_POSTGRES:
+    import psycopg
+    from psycopg.rows import dict_row
+
+    IntegrityError = (sqlite3.IntegrityError, psycopg.IntegrityError)
+else:
+    IntegrityError = sqlite3.IntegrityError
+
+
+class _PostgresConnection:
+    """Gives a psycopg connection the small sqlite3 API this app uses."""
+
+    def __init__(self, url):
+        # prepare_threshold=None keeps it working behind poolers such as Neon's.
+        self._conn = psycopg.connect(
+            url, row_factory=dict_row, connect_timeout=20, prepare_threshold=None
+        )
+
+    def execute(self, sql, params=()):
+        sql = sql.replace("%", "%%").replace("?", "%s")
+        try:
+            return self._conn.execute(sql, params)
+        except Exception:
+            # A failed statement aborts the transaction; reset so the connection stays usable.
+            self._conn.rollback()
+            raise
+
+    def commit(self):
+        self._conn.commit()
+
+    def rollback(self):
+        self._conn.rollback()
+
+    def close(self):
+        self._conn.close()
+
+
+def connect():
+    """Open a new connection to the configured database."""
+    if USING_POSTGRES:
+        return _PostgresConnection(DATABASE_URL)
+    os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
+    conn.row_factory = sqlite3.Row
+    return conn
 
 
 def get_db():
-    """Return the request-local SQLite connection."""
+    """Return the request-local database connection."""
     if "db" not in g:
-        os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
-        g.db = sqlite3.connect(DB_PATH)
-        g.db.row_factory = sqlite3.Row
+        g.db = connect()
     return g.db
 
 
 def close_db(exception=None):
-    """Close the request-local SQLite connection."""
+    """Close the request-local database connection."""
     db = g.pop("db", None)
     if db is not None:
         db.close()
 
 
+def _create_table(db, sql):
+    if USING_POSTGRES:
+        # REAL is only 4 bytes in PostgreSQL, too imprecise for timestamps.
+        sql = (
+            sql.replace("INTEGER PRIMARY KEY AUTOINCREMENT", "SERIAL PRIMARY KEY")
+            .replace("REAL", "DOUBLE PRECISION")
+            .replace("BLOB", "BYTEA")
+        )
+    db.execute(sql)
+
+
 def init_db():
-    """Create required tables and upgrade the attendance table safely."""
-    os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
-    db = sqlite3.connect(DB_PATH)
-    db.execute("""
+    """Create required tables and upgrade older attendance tables safely.
+
+    Only creates what is missing; it never drops or clears existing data.
+    """
+    if os.environ.get("RENDER") and not USING_POSTGRES:
+        print(
+            "WARNING: DATABASE_URL is not set. On Render's free plan the local SQLite file is "
+            "erased on every sleep, restart and redeploy, so attendance and homework will be lost."
+        )
+
+    db = connect()
+    if USING_POSTGRES:
+        # Several server workers may start at once; let one create the tables at a time.
+        db.execute("SELECT pg_advisory_xact_lock(724519)")
+
+    _create_table(db, """
         CREATE TABLE IF NOT EXISTS attendance (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             email TEXT NOT NULL,
@@ -40,12 +117,13 @@ def init_db():
         )
     """)
 
-    # Keep existing databases compatible with newly added attendance columns.
-    columns = [row[1] for row in db.execute("PRAGMA table_info(attendance)").fetchall()]
-    if "building" not in columns:
-        db.execute("ALTER TABLE attendance ADD COLUMN building TEXT")
-    if "name" not in columns:
-        db.execute("ALTER TABLE attendance ADD COLUMN name TEXT")
+    # Keep existing SQLite databases compatible with newly added attendance columns.
+    if not USING_POSTGRES:
+        columns = [row[1] for row in db.execute("PRAGMA table_info(attendance)").fetchall()]
+        if "building" not in columns:
+            db.execute("ALTER TABLE attendance ADD COLUMN building TEXT")
+        if "name" not in columns:
+            db.execute("ALTER TABLE attendance ADD COLUMN name TEXT")
 
     for email, name in STUDENT_DIRECTORY.items():
         db.execute(
@@ -54,13 +132,13 @@ def init_db():
             (name, email.lower()),
         )
 
-    db.execute("""
+    _create_table(db, """
         CREATE TABLE IF NOT EXISTS settings (
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL
         )
     """)
-    db.execute("""
+    _create_table(db, """
         CREATE TABLE IF NOT EXISTS polls (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             question TEXT NOT NULL,
@@ -69,7 +147,7 @@ def init_db():
             is_active INTEGER DEFAULT 1
         )
     """)
-    db.execute("""
+    _create_table(db, """
         CREATE TABLE IF NOT EXISTS poll_votes (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             poll_id INTEGER NOT NULL,
@@ -81,7 +159,7 @@ def init_db():
     """)
 
     # --- Homework reviews ---
-    db.execute("""
+    _create_table(db, """
         CREATE TABLE IF NOT EXISTS homework_assignments (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             title TEXT NOT NULL,
@@ -90,7 +168,7 @@ def init_db():
             created_at TEXT NOT NULL
         )
     """)
-    db.execute("""
+    _create_table(db, """
         CREATE TABLE IF NOT EXISTS homework_submissions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             assignment_id INTEGER NOT NULL,
@@ -104,7 +182,7 @@ def init_db():
         )
     """)
     # status: 'pending' while Gemini runs, then 'done' or 'error'.
-    db.execute("""
+    _create_table(db, """
         CREATE TABLE IF NOT EXISTS homework_reviews (
             assignment_id INTEGER NOT NULL,
             email TEXT NOT NULL,

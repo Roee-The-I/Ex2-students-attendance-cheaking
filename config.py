@@ -35,6 +35,9 @@ DB_PATH = os.environ.get(
     "ATTENDANCE_DB_PATH",
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "attendance.db"),
 )
+# PostgreSQL connection URL (e.g. from Neon). When set, it replaces the SQLite file
+# so data survives server restarts and redeploys.
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 
 # Initialize the Gemini client once; routes can check GEMINI_API_KEY to report

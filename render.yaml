@@ -5,11 +5,9 @@ services:
     buildCommand: pip install -r requirements.txt
     startCommand: gunicorn app:app
     envVars:
-      - key: ATTENDANCE_DB_PATH
-        value: /var/data/attendance.db
+      # Hosted PostgreSQL (e.g. Neon) connection URL. Data stored there survives
+      # sleeps, restarts and redeploys, unlike the free plan's local disk.
+      - key: DATABASE_URL
+        sync: false
       - key: FLASK_SECRET_KEY
         generateValue: true
-    disk:
-      name: attendance-data
-      mountPath: /var/data
-      sizeGB: 1
