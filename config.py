@@ -28,7 +28,7 @@ BUILDINGS = {
 }
 
 DEFAULT_BUILDINGS = ["55"]
-MAX_ALLOWED_RADIUS_METERS = 80.0
+MAX_ALLOWED_RADIUS_METERS = 200.0
 SECRET_SEED = "ARIEL_I2SE_CLASS_KEY"
 RENDER_URL = "https://ex2-students-attendance-cheaking.onrender.com"
 DB_PATH = os.environ.get("ATTENDANCE_DB_PATH", "attendance.db")
