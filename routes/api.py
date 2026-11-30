@@ -14,6 +14,7 @@ from config import (
     BUILDINGS,
     MAX_ALLOWED_RADIUS_METERS,
     RENDER_URL,
+    STUDENT_DIRECTORY,
 )
 from database import get_db
 from security import (
@@ -157,10 +158,11 @@ def submit_attendance():
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     db.execute(
         "INSERT INTO attendance "
-        "(email, timestamp, date, distance, building) "
-        "VALUES (?, ?, ?, ?, ?)",
+        "(email, name, timestamp, date, distance, building) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
         (
             email,
+            STUDENT_DIRECTORY.get(email, email),
             now,
             today,
             round(distance_meters, 1),
@@ -180,16 +182,16 @@ def submit_attendance():
 
 @api_bp.route("/attendance-list")
 def attendance_list():
-    today = datetime.now().strftime("%Y-%m-%d")
     db = get_db()
     rows = db.execute(
-        "SELECT email, timestamp, distance, building "
-        "FROM attendance WHERE date = ? ORDER BY timestamp DESC",
-        (today,),
+        "SELECT email, name, timestamp, date, distance, building "
+        "FROM attendance ORDER BY date DESC, timestamp DESC",
     ).fetchall()
     return jsonify([
         {
             "email": row["email"],
+            "name": row["name"] or STUDENT_DIRECTORY.get(row["email"], row["email"]),
+            "date": row["date"],
             "time": row["timestamp"].split(" ")[1],
             "distance": row["distance"],
             "building": row["building"] or "-",
