@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title }}</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            padding: 40px 35px;
+            max-width: 520px;
+            width: 100%;
+            text-align: center;
+        }
+        .icon {
+            font-size: 80px;
+            line-height: 1;
+            margin-bottom: 15px;
+        }
+        h2 {
+            font-size: 26px;
+            color: #2c3e50;
+            margin: 0 0 15px 0;
+            font-weight: 700;
+        }
+        .text {
+            color: #555;
+            font-size: 17px;
+            line-height: 1.7;
+            margin: 0 auto 20px auto;
+            max-width: 400px;
+        }
+        .card {
+            border-radius: 16px;
+            padding: 16px 20px;
+            margin: 0 0 25px 0;
+            font-size: 15px;
+            line-height: 1.6;
+            color: #444;
+            background: linear-gradient(135deg, #f8f9ff, #eef1ff);
+            border: 1px solid #e0e6ff;
+            word-break: break-word;
+        }
+        .card.success { background: #edfaf1; border-color: #bfe8cd; color: #1e6b3a; }
+        .card.warning { background: #fff8e8; border-color: #f5dea6; color: #7a5a00; }
+        .card.error   { background: #fdeeee; border-color: #f3c4c4; color: #8a2424; }
+        .actions {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .btn {
+            display: block;
+            width: 100%;
+            padding: 16px;
+            border-radius: 12px;
+            font-size: 18px;
+            font-weight: bold;
+            text-decoration: none;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(102, 126, 234, 0.4);
+        }
+        .btn-secondary {
+            background: #f0f2ff;
+            color: #667eea;
+            border: 2px solid #e0e6ff;
+        }
+        .btn-secondary:hover { border-color: #667eea; }
+        @media (max-width: 480px) {
+            body { padding: 12px; }
+            .container { padding: 30px 20px; border-radius: 16px; }
+            .icon { font-size: 64px; }
+            h2 { font-size: 22px; }
+            .text { font-size: 16px; }
+            .btn { font-size: 17px; padding: 14px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="icon">{{ icon }}</div>
+        <h2>{{ title }}</h2>
+        {% if text %}<p class="text">{{ text }}</p>{% endif %}
+        {% if note %}<div class="card {{ kind }}">{{ note }}</div>{% endif %}
+        <div class="actions">
+            {% if retry_url %}
+                <a href="{{ retry_url }}" class="btn btn-primary">{{ retry_label }}</a>
+                <a href="/" class="btn btn-secondary">חזרה לדף הבית</a>
+            {% else %}
+                <a href="/" class="btn btn-primary">חזרה לדף הבית</a>
+            {% endif %}
+        </div>
+    </div>
+</body>
+</html>

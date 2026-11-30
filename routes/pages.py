@@ -4,6 +4,7 @@ from datetime import datetime
 
 from flask import Blueprint, redirect, render_template, request
 
+from config import ALLOWED_EMAILS
 from database import IntegrityError, get_db
 from security import generate_session_token, is_token_valid
 
@@ -122,12 +123,25 @@ def poll():
     ).fetchone()
 
     if not active_poll:
-        return "<h2>אין סקר פעיל כרגע</h2><a href='/'>חזרה</a>"
+        # poll.html shows a friendly "no active poll" state when question is empty.
+        return render_template("poll.html", question=None, options=[])
 
     if request.method == "POST":
         email = request.form.get("email", "").strip().lower()
         choice = request.form.get("choice")
         if email and choice:
+            if email not in ALLOWED_EMAILS:
+                return render_template(
+                    "poll_message.html",
+                    icon="🚫",
+                    title="האימייל לא נמצא ברשימת הכיתה",
+                    text="רק סטודנטים הרשומים לקורס יכולים להצביע בסקר.",
+                    note=f"האימייל {email} לא מופיע ברשימת הסטודנטים. "
+                    "בדקו שהקלדתם את האימייל האוניברסיטאי שלכם.",
+                    kind="error",
+                    retry_url="/poll",
+                    retry_label="נסו שוב",
+                ), 403
             try:
                 now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 db.execute(
@@ -136,9 +150,24 @@ def poll():
                     (active_poll["id"], email, choice, now),
                 )
                 db.commit()
-                return "<h2>תודה! ההצבעה נרשמה</h2><a href='/poll'>חזרה</a>"
+                return render_template(
+                    "poll_message.html",
+                    icon="🎉",
+                    title="תודה! ההצבעה נרשמה",
+                    text="התשובה שלך נשמרה בהצלחה.",
+                    note=f"בחרת: {choice}",
+                    kind="success",
+                )
             except IntegrityError:
-                return "<h2>כבר הצבעת בסקר הזה</h2><a href='/poll'>חזרה</a>"
+                db.rollback()
+                return render_template(
+                    "poll_message.html",
+                    icon="✋",
+                    title="כבר הצבעת בסקר הזה",
+                    text="אפשר להצביע פעם אחת בלבד בכל סקר.",
+                    note="ההצבעה הקודמת שלך נשמרה ולא שונתה.",
+                    kind="warning",
+                ), 409
 
     options = split_poll_options(active_poll["options"])
     return render_template("poll.html", question=active_poll["question"], options=options)
