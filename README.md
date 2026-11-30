@@ -59,5 +59,6 @@ Because login is by email alone, anyone who knows a classmate's email can open t
 | `LECTURER_PASSWORD` | Required; the homework management page refuses all logins without it. |
 | `FLASK_SECRET_KEY` | Long random string that signs login cookies. Without it, logins reset on every restart and break with multiple Gunicorn workers. |
 
-**Storage note:** homework files and reviews are stored in the SQLite database. On Render's free tier the
-disk is wiped whenever the service restarts or wakes up from sleep, so upload homework shortly before using it.
+**Storage note:** attendance records, homework files, and reviews are stored in the SQLite database
+(`attendance.db`). On Render's free tier the disk is ephemeral and may be wiped when the service restarts
+or wakes from sleep. Use a persistent disk or external database if hosted records must survive restarts.
