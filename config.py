@@ -52,7 +52,20 @@ if GEMINI_API_KEY:
 LECTURER_PASSWORD = os.environ.get("LECTURER_PASSWORD", "password")
 # Signs the login cookies. Set it in production so logins survive restarts.
 FLASK_SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", "")
-HOMEWORK_REVIEW_MODEL = os.environ.get("HOMEWORK_REVIEW_MODEL", "gemini-3.6-flash")
+# Models tried in order; the next one is used when a model is overloaded, rate
+# limited, unavailable or too slow. Override with a comma-separated
+# HOMEWORK_REVIEW_MODELS, or put one preferred model first with HOMEWORK_REVIEW_MODEL.
+HOMEWORK_REVIEW_MODELS = [
+    model.strip()
+    for model in os.environ.get(
+        "HOMEWORK_REVIEW_MODELS",
+        "gemini-3.6-flash,gemini-3.7-flash,gemini-3.5-flash,gemini-3.5-flash-lite",
+    ).split(",")
+    if model.strip()
+]
+if os.environ.get("HOMEWORK_REVIEW_MODEL"):
+    HOMEWORK_REVIEW_MODELS.insert(0, os.environ["HOMEWORK_REVIEW_MODEL"].strip())
+HOMEWORK_REVIEW_TIMEOUT_SECONDS = 120     # per model attempt
 HOMEWORK_COMPARISON_COUNT = 3              # higher-graded works shown to the LLM
 HOMEWORK_MAX_FILE_BYTES = 25 * 1024 * 1024 # per uploaded homework file
 

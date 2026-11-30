@@ -12,7 +12,13 @@ import threading
 import time
 import traceback
 
-from config import DB_PATH, GEMINI_CLIENT, HOMEWORK_COMPARISON_COUNT, HOMEWORK_REVIEW_MODEL
+from config import (
+    DB_PATH,
+    GEMINI_CLIENT,
+    HOMEWORK_COMPARISON_COUNT,
+    HOMEWORK_REVIEW_MODELS,
+    HOMEWORK_REVIEW_TIMEOUT_SECONDS,
+)
 from homework_files import extract_homework, redact_emails
 
 # A 'pending' review older than this is treated as dead (e.g. the server restarted).
@@ -115,14 +121,8 @@ def _run_review(assignment_id, email, claim_time):
 
         contents = build_contents(assignment, own, references, uploaded_files)
 
-        from google.genai import types
-        print(f"[homework review] assignment {assignment_id}, {email}: "
-              f"{len(references)} reference(s), calling {HOMEWORK_REVIEW_MODEL}")
-        response = GEMINI_CLIENT.models.generate_content(
-            model=HOMEWORK_REVIEW_MODEL,
-            contents=contents,
-            config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
-        )
+        print(f"[homework review] assignment {assignment_id}, {email}: {len(references)} reference(s)")
+        response = generate_with_fallback(contents)
         review = (response.text or "").strip()
         if not review:
             raise RuntimeError("Gemini returned an empty review.")
@@ -137,6 +137,43 @@ def _run_review(assignment_id, email, claim_time):
             except Exception:
                 pass
         conn.close()
+
+
+class AIServiceBusy(RuntimeError):
+    """Every model was overloaded, rate limited or unavailable."""
+
+
+def generate_with_fallback(contents):
+    """Call Gemini, moving to the next model when one is busy, missing or too slow.
+
+    Google's SDK otherwise retries an overloaded model silently for minutes, so
+    each attempt gets one short retry and a timeout instead.
+    """
+    from google.genai import errors, types
+
+    config = types.GenerateContentConfig(
+        system_instruction=SYSTEM_PROMPT,
+        http_options=types.HttpOptions(
+            timeout=HOMEWORK_REVIEW_TIMEOUT_SECONDS * 1000,
+            retry_options=types.HttpRetryOptions(attempts=2, initial_delay=2, max_delay=5),
+        ),
+    )
+    failures = []
+    for model in HOMEWORK_REVIEW_MODELS:
+        started = time.time()
+        try:
+            response = GEMINI_CLIENT.models.generate_content(model=model, contents=contents, config=config)
+            print(f"[homework review] {model} answered in {time.time() - started:.0f}s")
+            return response
+        except errors.APIError as error:
+            # Bad request / bad key / no permission won't be fixed by another model.
+            if error.code in (400, 401, 403):
+                raise
+            failures.append(f"{model}: {error.code} {error.status}")
+        except Exception as error:  # timeouts and connection errors
+            failures.append(f"{model}: {type(error).__name__}")
+        print(f"[homework review] {failures[-1]}, trying next model")
+    raise AIServiceBusy("All Gemini models are busy or unavailable: " + "; ".join(failures))
 
 
 def _finish(conn, assignment_id, email, claim_time, status, review=None, error=None):

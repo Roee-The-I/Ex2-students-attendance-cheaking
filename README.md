@@ -55,7 +55,7 @@ Because login is by email alone, anyone who knows a classmate's email can open t
 | Variable | Purpose |
 | --- | --- |
 | `GEMINI_API_KEY` | Required for reviews (same key as lecture summaries). |
-| `HOMEWORK_REVIEW_MODEL` | Optional, default `gemini-3.6-flash`. |
+| `HOMEWORK_REVIEW_MODELS` | Optional comma-separated models tried in order when one is overloaded. Default `gemini-3.6-flash,gemini-3.7-flash,gemini-3.5-flash,gemini-3.5-flash-lite`. |
 | `LECTURER_PASSWORD` | Required; the homework management page refuses all logins without it. |
 | `FLASK_SECRET_KEY` | Long random string that signs login cookies. Without it, logins reset on every restart and break with multiple Gunicorn workers. |
 

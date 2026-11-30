@@ -422,13 +422,18 @@ def student_review(assignment_id):
         start_review(db, assignment_id, email)
 
     row = db.execute(
-        "SELECT status AS review_status, updated_at AS review_updated_at, review "
+        "SELECT status AS review_status, updated_at AS review_updated_at, review, error "
         "FROM homework_reviews WHERE assignment_id = ? AND email = ?",
         (assignment_id, email),
     ).fetchone()
     status = _review_status(row)
+    message = None
+    if status == "error":
+        busy = row and (row["error"] or "").startswith("All Gemini models are busy")
+        message = ("שירות ה-AI עמוס כרגע. נסו שוב בעוד כמה דקות." if busy
+                   else "יצירת המשוב נכשלה. נסו שוב.")
     return jsonify({
         "status": status,
         "review": row["review"] if row and status == "done" else None,
-        "message": "יצירת המשוב נכשלה. נסו שוב." if status == "error" else None,
+        "message": message,
     })
