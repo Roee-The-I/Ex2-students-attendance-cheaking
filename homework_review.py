@@ -26,6 +26,22 @@ PENDING_TIMEOUT_SECONDS = 15 * 60
 # PDFs are sent inline up to this total size, otherwise through Gemini's Files API.
 INLINE_PDF_LIMIT_BYTES = 14 * 1024 * 1024
 
+
+def resume_pending_reviews(db):
+    """Resume review jobs interrupted by a restart or redeploy.
+
+    Completed and error reviews remain saved in homework_reviews. Pending rows
+    are reclaimed and their background work is restarted.
+    """
+    rows = db.execute(
+        "SELECT assignment_id, email FROM homework_reviews WHERE status = 'pending'"
+    ).fetchall()
+    resumed = 0
+    for row in rows:
+        if start_review(db, row["assignment_id"], row["email"], force=True) == "pending":
+            resumed += 1
+    return resumed
+
 SYSTEM_PROMPT = """You are an experienced, supportive university teaching assistant. You review ONE student's graded homework and help them understand their grade and improve.
 
 You will receive:
