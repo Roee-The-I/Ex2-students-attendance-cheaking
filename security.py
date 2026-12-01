@@ -42,5 +42,6 @@ def is_session_token_valid(session_token, max_age_seconds=120):
         message = f"{SECRET_SEED}_session_{timestamp}".encode()
         expected = hmac.new(SECRET_SEED.encode(), message, hashlib.sha256).hexdigest()[:16]
         return hmac.compare_digest(signature, expected)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, AttributeError):
+        # AttributeError: the token is missing (None) or not a string.
         return False

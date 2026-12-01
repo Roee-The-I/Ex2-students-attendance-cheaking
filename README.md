@@ -1,5 +1,9 @@
 # Student Attendance and Lecture Summary App
 
+**Assignment documents (items 4–12):** SoW, SRS, use cases, components, class & sequence diagrams,
+testing strategy, implementation notes, demo script and conclusion are in [`docs/`](docs/README.md).
+Run the automated tests with `python -m unittest discover -s tests -v`.
+
 This Flask application is organized into focused modules:
 
 - `app.py` - primary WSGI entry point for Gunicorn or hosting platforms
