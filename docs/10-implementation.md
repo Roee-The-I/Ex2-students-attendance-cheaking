@@ -35,4 +35,4 @@ The assignment asks to compare two ways of building the demo. We used both, each
 - Same SQL for SQLite (local) and PostgreSQL (production).
 
 ## 10.4 Repository map
-See the module list in the main `README.md` and the component table in `07-components.md`.
+See the folder layout and component table in `07-components.md` and the main `README.md`.

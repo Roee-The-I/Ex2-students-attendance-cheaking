@@ -23,7 +23,7 @@ graded homework. This project delivers one simple web app that covers those four
 - Lecturer pages: rotating QR display + live attendance list, building selection, poll creation/results/ending,
   video summary upload, homework upload (files + grades CSV) and review management.
 - Student pages: QR check-in with GPS, poll voting, comments page, homework review page.
-- Class list from `students.csv` (used to validate attendance, votes and homework logins).
+- Class list from `data/students.csv` (used to validate attendance, votes and homework logins).
 - Deployment to Render with a Neon PostgreSQL database; local run with SQLite.
 - Documents for items 4–12 of the assignment (this `docs/` folder) and an automated test suite.
 
@@ -41,7 +41,7 @@ graded homework. This project delivers one simple web app that covers those four
 | D4 | Main software components | `docs/07-components.md` |
 | D5 | Class and sequence diagrams | `docs/08-class-and-sequence-diagrams.md` |
 | D6 | Testing strategy + automated tests | `docs/09-testing-strategy.md`, `tests/` |
-| D7 | Working demo web application | repository root, deployed on Render |
+| D7 | Working demo web application | `classroom/` package + `app.py`, deployed on Render |
 | D8 | In-class demo script | `docs/11-demo.md` |
 | D9 | Conclusion and results | `docs/12-conclusion.md` |
 

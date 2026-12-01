@@ -2,8 +2,8 @@
 
 import json
 
-from config import BUILDINGS, DEFAULT_BUILDINGS
-from database import get_db
+from classroom.config import BUILDINGS, DEFAULT_BUILDINGS
+from classroom.database import get_db
 
 
 def get_selected_buildings():

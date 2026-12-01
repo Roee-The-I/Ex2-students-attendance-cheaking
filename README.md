@@ -4,23 +4,34 @@
 testing strategy, implementation notes, demo script and conclusion are in [`docs/`](docs/README.md).
 Run the automated tests with `python -m unittest discover -s tests -v`.
 
-This Flask application is organized into focused modules:
+## Project layout
 
-- `app.py` - primary WSGI entry point for Gunicorn or hosting platforms
-- `EX2.py` - backward-compatible entry point for direct `python EX2.py` usage
-- `app_factory.py` - creates and configures the Flask application
-- `config.py` - buildings, email allowlist, API settings, and constants
-- `database.py` - schema setup and connections (PostgreSQL via `DATABASE_URL`, otherwise SQLite)
-- `security.py` - QR and student-session token helpers
-- `buildings.py` - selected-building persistence
-- `routes/pages.py` - HTML pages and poll routes
-- `routes/api.py` - QR, building, attendance, and attendance-list JSON APIs
-- `routes/video.py` - video upload and Gemini summary background jobs
-- `routes/homework.py` - homework upload (lecturer), email-code login and AI reviews (students)
-- `homework_files.py` - reads PDF, code/text, Word, notebook and zip homework files
-- `homework_review.py` - builds the review prompt and runs Gemini in the background
-- `static/markdown.js` - safe Markdown rendering for reviews
-- `templates/` - navigable HTML templates for each page
+```
+app.py                     entry point for Gunicorn / Render (`gunicorn app:app`)
+EX2.py                     entry point for local runs (`python EX2.py`)
+requirements.txt, render.yaml
+classroom/                 the Flask application package
+├── app_factory.py         creates and configures the Flask app
+├── config.py              buildings, email allowlist, API settings and constants
+├── database.py            schema and connections (PostgreSQL via DATABASE_URL, otherwise SQLite)
+├── routes/                one blueprint per feature
+│   ├── pages.py           HTML pages and poll routes
+│   ├── api.py             QR, building, attendance and attendance-list JSON APIs
+│   ├── video.py           video upload and Gemini summary background jobs
+│   └── homework.py        homework upload (lecturer), email login and AI reviews (students)
+├── services/              logic used by the routes
+│   ├── security.py        QR and student-session token helpers
+│   ├── buildings.py       selected-building persistence
+│   ├── homework_files.py  reads PDF, code/text, Word, notebook and zip homework files
+│   └── homework_review.py builds the review prompt and runs Gemini in the background
+├── templates/             Hebrew RTL HTML pages
+└── static/markdown.js     safe Markdown rendering for reviews
+data/
+├── students.csv           the class list (replace it with your course's export)
+└── sample_homework/       sample homework files and grades for demos
+docs/                      assignment documents (SoW, SRS, diagrams, testing, demo, conclusion)
+tests/                     automated tests
+```
 
 Run locally with:
 
@@ -45,7 +56,7 @@ For a WSGI server, use `app:app`. Set `GEMINI_API_KEY` to enable recorded-lectur
 
 **Student** (`/homework`, linked from `/`):
 
-1. Enter their course email (from `students.csv` or an uploaded homework). There is no verification step.
+1. Enter their course email (from `data/students.csv` or an uploaded homework). There is no verification step.
 2. See their own graded assignments and ask for a detailed review.
 3. Gemini reviews the work and compares it with up to 3 classmates' works that got a **higher** grade.
    Classmates are anonymized (emails redacted, the model is told never to identify or quote them).

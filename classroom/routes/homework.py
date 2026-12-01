@@ -19,14 +19,14 @@ from functools import wraps
 
 from flask import Blueprint, jsonify, render_template, request, session
 
-from config import (
+from classroom.config import (
     ALLOWED_EMAILS,
     HOMEWORK_MAX_FILE_BYTES,
     LECTURER_PASSWORD,
 )
-from database import get_db
-from homework_files import email_from_filename, extract_homework
-from homework_review import PENDING_TIMEOUT_SECONDS, start_review
+from classroom.database import get_db
+from classroom.services.homework_files import email_from_filename, extract_homework
+from classroom.services.homework_review import PENDING_TIMEOUT_SECONDS, start_review
 
 
 homework_bp = Blueprint("homework", __name__)

@@ -11,14 +11,14 @@ import threading
 import time
 import traceback
 
-from config import (
+from classroom.config import (
     GEMINI_CLIENT,
     HOMEWORK_COMPARISON_COUNT,
     HOMEWORK_REVIEW_MODELS,
     HOMEWORK_REVIEW_TIMEOUT_SECONDS,
 )
-from database import connect
-from homework_files import extract_homework, redact_emails
+from classroom.database import connect
+from classroom.services.homework_files import extract_homework, redact_emails
 
 # A 'pending' review older than this is treated as dead (e.g. the server restarted).
 PENDING_TIMEOUT_SECONDS = 15 * 60

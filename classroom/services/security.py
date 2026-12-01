@@ -4,7 +4,7 @@ import hashlib
 import hmac
 import time
 
-from config import SECRET_SEED
+from classroom.config import SECRET_SEED
 
 
 def generate_token(time_window=None):

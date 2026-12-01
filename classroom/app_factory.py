@@ -5,10 +5,10 @@ from datetime import timedelta
 
 from flask import Flask
 
-from config import FLASK_SECRET_KEY
-from database import close_db, get_db, init_db
-from homework_review import resume_pending_reviews
-from routes import register_blueprints
+from classroom.config import FLASK_SECRET_KEY
+from classroom.database import close_db, get_db, init_db
+from classroom.services.homework_review import resume_pending_reviews
+from classroom.routes import register_blueprints
 
 
 def create_app():

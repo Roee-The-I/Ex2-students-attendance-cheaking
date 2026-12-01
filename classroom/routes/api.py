@@ -8,17 +8,17 @@ import qrcode
 from flask import Blueprint, jsonify, request
 from geopy.distance import geodesic
 
-from buildings import get_selected_buildings, save_selected_buildings
-from config import (
+from classroom.services.buildings import get_selected_buildings, save_selected_buildings
+from classroom.config import (
     ALLOWED_EMAILS,
     BUILDINGS,
     MAX_ALLOWED_RADIUS_METERS,
     RENDER_URL,
     STUDENT_DIRECTORY,
 )
-from database import get_db
-from routes.pages import poll_summary
-from security import (
+from classroom.database import get_db
+from classroom.routes.pages import poll_summary
+from classroom.services.security import (
     generate_token,
     is_session_token_valid,
 )

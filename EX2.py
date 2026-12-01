@@ -4,7 +4,7 @@ Run this file directly, or use ``app.py`` and the ``app`` object with a WSGI ser
 The application implementation is split across the modules in this project.
 """
 
-from app_factory import create_app
+from classroom.app_factory import create_app
 
 
 app = create_app()

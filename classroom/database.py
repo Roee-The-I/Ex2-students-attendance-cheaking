@@ -13,7 +13,7 @@ import sqlite3
 
 from flask import g
 
-from config import DATABASE_URL, DB_PATH, STUDENT_DIRECTORY
+from classroom.config import DATABASE_URL, DB_PATH, STUDENT_DIRECTORY
 
 USING_POSTGRES = bool(DATABASE_URL)
 

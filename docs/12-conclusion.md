@@ -13,7 +13,7 @@ graded homework. It runs on Render with a permanent PostgreSQL database and has 
 | Lecture video critique | Done. Background Gemini job with a structured Hebrew critique. |
 | AI homework reviews | Done. Bulk upload with a problem report, anonymized comparison with up to 3 higher grades, model fallback, saved and resumable reviews. |
 | Permanent storage | Done. PostgreSQL (Neon) in production, SQLite locally, same code. |
-| Documents and tests | Done. Items 4–12 in `docs/`, 30 automated tests passing. |
+| Documents and tests | Done. Items 4–12 in `docs/`, 31 automated tests passing. |
 
 ## 12.3 What went well
 - Splitting the app into a blueprint per feature let the team work in parallel branches and merge cleanly.

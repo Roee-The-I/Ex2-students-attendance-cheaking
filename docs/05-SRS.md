@@ -8,7 +8,7 @@ lecture-video feedback and AI homework reviews (see the SoW, `04-SoW.md`).
 **Definitions**
 | Term | Meaning |
 |---|---|
-| Class list | `students.csv` – first name, last name, email of every enrolled student |
+| Class list | `data/students.csv` – first name, last name, email of every enrolled student |
 | QR token | 12-character HMAC of a secret and the current 5-second time window |
 | Session token | Signed timestamp given to a student after a valid QR scan; valid for 120 s |
 | Selected buildings | Campus buildings the lecturer marked as today's location |
@@ -87,7 +87,7 @@ Priority: **M** = Must, **S** = Should, **C** = Could.
 
 ## 5.6 Data model
 Tables: `attendance`, `settings`, `polls`, `poll_votes (UNIQUE poll_id+email)`, `homework_assignments`,
-`homework_submissions`, `homework_reviews (PK assignment_id+email)`. See `database.py` and the class diagram in `08-class-and-sequence-diagrams.md`.
+`homework_submissions`, `homework_reviews (PK assignment_id+email)`. See `classroom/database.py` and the class diagram in `08-class-and-sequence-diagrams.md`.
 
 ## 5.7 Traceability
 Each requirement maps to a use case in `06-use-cases.md` and to tests in `09-testing-strategy.md`.

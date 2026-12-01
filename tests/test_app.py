@@ -21,19 +21,20 @@ os.environ.pop("DATABASE_URL", None)
 os.environ.pop("GEMINI_API_KEY", None)
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import security  # noqa: E402
-from app_factory import create_app  # noqa: E402
-from buildings import get_selected_buildings, save_selected_buildings  # noqa: E402
-from config import (  # noqa: E402
+from classroom.services import security  # noqa: E402
+from classroom.app_factory import create_app  # noqa: E402
+from classroom.services.buildings import get_selected_buildings, save_selected_buildings  # noqa: E402
+from classroom.config import (  # noqa: E402
     ALLOWED_EMAILS,
     BUILDINGS,
+    DATA_DIR,
     DB_PATH,
     DEFAULT_BUILDINGS,
     MAX_ALLOWED_RADIUS_METERS,
     STUDENT_DIRECTORY,
 )
-from homework_files import email_from_filename, extract_homework, redact_emails  # noqa: E402
-from routes.pages import poll_summary, split_poll_options  # noqa: E402
+from classroom.services.homework_files import email_from_filename, extract_homework, redact_emails  # noqa: E402
+from classroom.routes.pages import poll_summary, split_poll_options  # noqa: E402
 
 APP = create_app()
 APP.config["TESTING"] = True
@@ -70,6 +71,12 @@ class ConfigTests(unittest.TestCase):
         for email in ALLOWED_EMAILS:
             self.assertEqual(email, email.strip().lower())
             self.assertIn("@", email)
+
+    def test_real_class_list_from_data_folder(self):
+        # If data/students.csv were not found, config falls back to two fake emails.
+        self.assertTrue(os.path.exists(os.path.join(DATA_DIR, "students.csv")))
+        self.assertNotIn("test@example.com", ALLOWED_EMAILS)
+        self.assertGreater(len(ALLOWED_EMAILS), 10)
 
     def test_directory_has_names(self):
         self.assertEqual(set(STUDENT_DIRECTORY), ALLOWED_EMAILS)
@@ -115,7 +122,7 @@ class PollHelperTests(AppTestCase):
         self.client.post("/poll", data={"email": STUDENT, "choice": "A"})
         self.client.post("/poll", data={"email": OTHER_STUDENT, "choice": "B"})
         with APP.app_context():
-            from database import get_db
+            from classroom.database import get_db
             summary = poll_summary(get_db())
         self.assertEqual(summary["total_votes"], 2)
         votes = {o["label"]: (o["votes"], o["percent"]) for o in summary["options"]}

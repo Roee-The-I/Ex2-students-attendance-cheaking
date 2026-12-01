@@ -31,9 +31,12 @@ DEFAULT_BUILDINGS = ["55"]
 MAX_ALLOWED_RADIUS_METERS = 80.0
 SECRET_SEED = "ARIEL_I2SE_CLASS_KEY"
 RENDER_URL = "https://ex2-students-attendance-cheaking.onrender.com"
+# Repository root (one level above this package) and the folder with the class list.
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA_DIR = os.path.join(PROJECT_ROOT, "data")
 DB_PATH = os.environ.get(
     "ATTENDANCE_DB_PATH",
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "attendance.db"),
+    os.path.join(PROJECT_ROOT, "attendance.db"),
 )
 # PostgreSQL connection URL (e.g. from Neon). When set, it replaces the SQLite file
 # so data survives server restarts and redeploys.
@@ -77,14 +80,11 @@ HOMEWORK_MAX_FILE_BYTES = 25 * 1024 * 1024 # per uploaded homework file
 
 
 def load_student_directory():
-    """Load student names and emails from the first available class CSV."""
+    """Load student names and emails from the first available class CSV in data/."""
     students = {}
     for csv_name in ("students.csv", "courseid_130158_participants.csv"):
         try:
-            csv_path = os.path.join(
-                os.path.dirname(os.path.abspath(__file__)),
-                csv_name,
-            )
+            csv_path = os.path.join(DATA_DIR, csv_name)
             with open(csv_path, newline="", encoding="utf-8-sig") as csv_file:
                 reader = csv.DictReader(csv_file)
                 for row in reader:

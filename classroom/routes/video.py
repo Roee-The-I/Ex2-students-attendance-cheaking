@@ -9,7 +9,7 @@ import traceback
 
 from flask import Blueprint, jsonify, render_template, request
 
-from config import GEMINI_API_KEY, GEMINI_CLIENT
+from classroom.config import GEMINI_API_KEY, GEMINI_CLIENT
 
 
 video_bp = Blueprint("video", __name__)

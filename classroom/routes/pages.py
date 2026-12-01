@@ -4,9 +4,9 @@ from datetime import datetime
 
 from flask import Blueprint, redirect, render_template, request
 
-from config import ALLOWED_EMAILS
-from database import IntegrityError, get_db
-from security import generate_session_token, is_token_valid
+from classroom.config import ALLOWED_EMAILS
+from classroom.database import IntegrityError, get_db
+from classroom.services.security import generate_session_token, is_token_valid
 
 
 pages_bp = Blueprint("pages", __name__)

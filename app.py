@@ -1,6 +1,6 @@
 """Primary WSGI entry point for platforms such as Gunicorn."""
 
-from app_factory import create_app
+from classroom.app_factory import create_app
 
 
 app = create_app()

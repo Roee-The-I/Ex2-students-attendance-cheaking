@@ -7,8 +7,8 @@
 1. Open the live app on the laptop connected to the projector; open `/lecturer`.
 2. Confirm the selected building is the classroom's building.
 3. Create a test poll and delete nothing – the database keeps everything.
-4. Have 2–3 classmates' phones ready, with emails that are in `students.csv`, and one email that is not.
-5. Have a short lecture video (1–2 min) and the `sample_homework/` files ready.
+4. Have 2–3 classmates' phones ready, with emails that are in `data/students.csv`, and one email that is not.
+5. Have a short lecture video (1–2 min) and the `data/sample_homework/` files ready.
 6. Run the automated tests once: `python -m unittest discover -s tests -v`.
 
 ## 11.2 Demo script (~10 minutes)
@@ -21,9 +21,9 @@
 | 5 | Classmates vote at `/poll`; one votes twice; one uses an unlisted email | Results update live; "already voted" and "not in class list" pages | FR-10–FR-13 |
 | 6 | End the poll, refresh `/poll` on a phone | Styled "no active poll" page | FR-13, FR-14 |
 | 7 | Upload the short video at `/video-summary` | Hebrew critique of the lecture | FR-15, FR-16 |
-| 8 | Lecturer uploads `sample_homework/` + `grades.csv` | Upload report with matched files and problems | FR-17–FR-19 |
+| 8 | Lecturer uploads `data/sample_homework/` + `grades.csv` | Upload report with matched files and problems | FR-17–FR-19 |
 | 9 | A student logs in at `/homework` and requests a review | Detailed Hebrew review, compared anonymously with higher grades | FR-20–FR-22 |
-| 10 | Show `docs/` and run the tests | 30 tests pass | Item 9 |
+| 10 | Show `docs/` and run the tests | 31 tests pass | Item 9 |
 
 ## 11.3 Backup plan
 - If Render is slow or down: run locally with `python EX2.py` and use a phone hotspot so phones reach the laptop.
